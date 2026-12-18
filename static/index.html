@@ -25,9 +25,10 @@
   <nav id="nav" aria-label="Main">
     <a href="#/" data-i18n="nav.book">Book</a>
     <a href="#/my" data-i18n="nav.my">My bookings</a>
-    <a href="#/gate" data-i18n="nav.gate">Gate</a>
-    <a href="#/dashboard" data-i18n="nav.dash">Dashboard</a>
     <a href="#/assistant" data-i18n="nav.chat">Assistant</a>
+    <a href="#/gate" data-staff hidden data-i18n="nav.gate">Gate</a>
+    <a href="#/dashboard" data-staff hidden data-i18n="nav.dash">Dashboard</a>
+    <button class="btn ghost" type="button" id="logoutBtn" data-staff hidden data-i18n="staff.logout">Sign out</button>
   </nav>
   <div class="toggles">
     <button class="btn ghost" id="langBtn" aria-label="Change language">ქართ</button>
@@ -181,6 +182,18 @@
   </div>
 </section>
 
+<!-- STAFF SIGN-IN -->
+<section data-view="staff" hidden>
+  <h1 data-i18n="staff.title">Staff sign-in</h1>
+  <form class="card narrow" id="staffForm">
+    <p class="muted" data-i18n="staff.hint">For parking staff only. Sign in to open the gate and the dashboard.</p>
+    <label><span data-i18n="staff.password">Password</span>
+      <input type="password" name="password" autocomplete="current-password" required></label>
+    <p id="staffError" class="badge late" role="alert" hidden></p>
+    <div class="btn-row"><button class="btn" data-i18n="staff.login">Sign in</button></div>
+  </form>
+</section>
+
 <!-- PRIVACY -->
 <section data-view="privacy" hidden>
   <h1 data-i18n="privacy.title">Privacy policy</h1>
@@ -257,9 +270,10 @@
         <tr><td>Plate photo</td><td>Server memory only</td><td>Deleted after reading</td></tr>
         <tr><td>Chat messages</td><td>Not stored</td><td>—</td></tr>
         <tr><td>Language, theme, profile, browser key</td><td>Your browser (localStorage)</td><td>Until you clear it</td></tr>
+        <tr><td>Staff sign-in session</td><td>Staff member's browser (cookie)</td><td>12 hours, or until sign-out</td></tr>
       </tbody>
     </table>
-    <p>We collect only what is needed to run the parking lot. No cookies, no analytics, no advertising trackers.</p>
+    <p>We collect only what is needed to run the parking lot. No analytics and no advertising trackers. The only cookie is the sign-in cookie for parking staff.</p>
   </div>
   <div class="l-ka prose card">
     <table class="plain">
@@ -271,16 +285,17 @@
         <tr><td>ნომრის ფოტო</td><td>მხოლოდ სერვერის მეხსიერებაში</td><td>იშლება წაკითხვისთანავე</td></tr>
         <tr><td>ჩატის შეტყობინებები</td><td>არ ინახება</td><td>—</td></tr>
         <tr><td>ენა, თემა, პროფილი, ბრაუზერის გასაღები</td><td>თქვენს ბრაუზერში (localStorage)</td><td>სანამ არ წაშლით</td></tr>
+        <tr><td>პერსონალის შესვლის სესია</td><td>თანამშრომლის ბრაუზერში (ქუქი-ფაილი)</td><td>12 საათი ან გასვლამდე</td></tr>
       </tbody>
     </table>
-    <p>ვაგროვებთ მხოლოდ იმას, რაც პარკინგის მუშაობისთვის აუცილებელია. ქუქი-ფაილები, ანალიტიკა და სარეკლამო თრექერები არ გამოიყენება.</p>
+    <p>ვაგროვებთ მხოლოდ იმას, რაც პარკინგის მუშაობისთვის აუცილებელია. ანალიტიკა და სარეკლამო თრექერები არ გამოიყენება. ერთადერთი ქუქი-ფაილი პარკინგის პერსონალის შესვლისთვისაა.</p>
   </div>
 </section>
 </main>
 
 <footer class="foot">
   <p><b data-i18n="foot.ai">This site uses AI</b> — <span data-i18n="foot.aiText">price forecasts, recommendations, plate reading, no-show prediction and the assistant.</span> <a href="#/privacy" data-i18n="foot.aiLink">How we use AI</a></p>
-  <p><a href="#/privacy" data-i18n="privacy.title">Privacy policy</a> · <a href="#/data" data-i18n="data.title">Data collection policy</a></p>
+  <p><a href="#/privacy" data-i18n="privacy.title">Privacy policy</a> · <a href="#/data" data-i18n="data.title">Data collection policy</a> · <a href="#/staff" data-i18n="nav.staff">Staff sign-in</a></p>
 </footer>
 
 <div class="overlay" id="overlay" hidden>

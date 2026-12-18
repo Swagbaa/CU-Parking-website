@@ -3,6 +3,7 @@
 
 Standard library only. Run:  python3 server.py   then open http://localhost:8000
 """
+import hmac
 import json
 import mimetypes
 import os
@@ -12,9 +13,11 @@ import secrets
 import sqlite3
 import sys
 import threading
+import time
 import traceback
 from contextlib import contextmanager
 from datetime import datetime, timedelta
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -34,6 +37,21 @@ CLOCK = {"offset": 0}  # demo clock, minutes ahead of real time
 WALK_COST = 0.05       # GEL per grid step from the entrance
 SHIFT_COST = 0.75      # GEL per hour away from the preferred start
 MAX_BODY = 10 * 1024 * 1024
+STAFF_SESSION_S = 12 * 3600
+LOGIN_WINDOW_S, LOGIN_MAX_FAILS = 15 * 60, 5
+STAFF_SESSIONS = {}   # session token -> expiry (unix time); staff sign in again after a restart
+LOGIN_FAILS = {}      # client IP -> times of recent failed sign-ins
+
+
+def staff_password():
+    """STAFF_PASSWORD from the environment, else a random one generated once into staff_password.txt."""
+    if os.environ.get("STAFF_PASSWORD"):
+        return os.environ["STAFF_PASSWORD"]
+    f = ROOT / "staff_password.txt"
+    if not f.exists():
+        f.write_text(secrets.token_urlsafe(12) + "\n")
+        f.chmod(0o600)
+    return f.read_text().strip()
 
 
 class ApiError(Exception):
@@ -542,6 +560,9 @@ ROUTES = {
     ("POST", "/api/clock"): api_clock, ("POST", "/api/chat"): api_chat,
 }
 CANCEL = re.compile(r"^/api/reservations/(\d+)/cancel$")
+# operator-only: they show plates and move cars in and out
+STAFF_ONLY = {("GET", "/api/dashboard"), ("POST", "/api/gate/entry"), ("POST", "/api/gate/exit"),
+              ("POST", "/api/ocr"), ("POST", "/api/clock")}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -560,7 +581,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self.serve_static(url.path) if method == "GET" else self.send_json(405, {"error": "method"})
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             owner = (self.headers.get("X-Owner") or "")[:64] or "anonymous"
+            if (method, url.path) in STAFF_ONLY and not self.staff_session():
+                raise ApiError(401, "staff_only")  # checked before reading the body: no anonymous uploads
+            if (method, url.path) == ("GET", "/api/staff"):
+                return self.send_json(200, {"staff": bool(self.staff_session())})
             body = self.read_body(raw=url.path == "/api/ocr") if method == "POST" else {}
+            if (method, url.path) == ("POST", "/api/staff/login"):
+                return self.staff_login(body)
+            if (method, url.path) == ("POST", "/api/staff/logout"):
+                return self.staff_logout()
             if m := CANCEL.match(url.path):
                 if method != "POST":
                     raise ApiError(405, "method")
@@ -576,6 +605,37 @@ class Handler(BaseHTTPRequestHandler):
         except Exception:
             traceback.print_exc()
             self.send_json(500, {"error": "server_error"})
+
+    def staff_session(self):
+        """The caller's staff session token if it is valid, else None."""
+        cookie = SimpleCookie(self.headers.get("Cookie") or "").get("staff")
+        token = cookie.value if cookie else ""
+        with LOCK:
+            ok = STAFF_SESSIONS.get(token, 0) > time.time()
+        return token if ok else None
+
+    def staff_login(self, body):
+        # shortcut: limits by client IP; behind a reverse proxy every client shares the proxy's IP, read X-Forwarded-For then
+        ip, t = self.client_address[0], time.time()
+        with LOCK:
+            fails = [f for f in LOGIN_FAILS.get(ip, []) if t - f < LOGIN_WINDOW_S]
+            if len(fails) >= LOGIN_MAX_FAILS:
+                raise ApiError(429, "too_many")
+            if not hmac.compare_digest(str(body.get("password", "")).encode(), staff_password().encode()):
+                LOGIN_FAILS[ip] = fails + [t]
+                raise ApiError(401, "bad_password")
+            LOGIN_FAILS.pop(ip, None)
+            for k in [k for k, exp in STAFF_SESSIONS.items() if exp <= t]:
+                del STAFF_SESSIONS[k]
+            token = secrets.token_urlsafe(32)
+            STAFF_SESSIONS[token] = t + STAFF_SESSION_S
+        self.send_json(200, {"staff": True}, cookie=f"staff={token}; Max-Age={STAFF_SESSION_S}")
+
+    def staff_logout(self):
+        token = self.staff_session()
+        with LOCK:
+            STAFF_SESSIONS.pop(token, None)
+        self.send_json(200, {"staff": False}, cookie="staff=; Max-Age=0")
 
     def read_body(self, raw=False):
         n = int(self.headers.get("Content-Length") or 0)
@@ -599,10 +659,13 @@ class Handler(BaseHTTPRequestHandler):
                          "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; "
                          "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'")
 
-    def send_json(self, status, obj):
+    def send_json(self, status, obj, cookie=None):
         data = json.dumps(obj, ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
+        if cookie:
+            secure = "; Secure" if self.headers.get("X-Forwarded-Proto") == "https" else ""
+            self.send_header("Set-Cookie", f"{cookie}; Path=/; HttpOnly; SameSite=Strict{secure}")
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.headers_common()
@@ -627,7 +690,10 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     init_db()
     port = int(os.environ.get("PORT", 8000))
+    staff_password()
     print(f"Campus Parking running on http://localhost:{port}" + (" (demo mode: demo clock on)" if DEMO else ""))
+    if not os.environ.get("STAFF_PASSWORD"):
+        print(f"Staff password: see {ROOT / 'staff_password.txt'} (or set STAFF_PASSWORD)")
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 

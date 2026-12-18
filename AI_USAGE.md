@@ -3,6 +3,7 @@
 Every algorithm is written by hand in Python's standard library (no ML packages), so each one can be
 opened, read and explained at the defense. Users are told the site uses AI in the footer of every page
 and in the privacy policy (“Use of artificial intelligence”), in Georgian and English.
+Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see README).
 
 | # | Direction | Algorithm | Code | Seen in the app |
 |---|-----------|-----------|------|-----------------|

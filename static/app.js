@@ -12,7 +12,7 @@ const S = {
   theme: store.get("theme", matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
   owner: store.get("owner", null),
   profile: store.get("profile", { plate: "", role: "student", ev: false, disabled: false }),
-  allowed: ["regular"], pick: null, path: [], lot: null, hours: [], hour: null, prefill: null, gateMethod: "manual",
+  staff: false, afterLogin: null, allowed: ["regular"], pick: null, path: [], lot: null, hours: [], hour: null, prefill: null, gateMethod: "manual",
 };
 if (!S.owner) { S.owner = randomKey(); store.set("owner", S.owner); }
 
@@ -47,6 +47,10 @@ async function api(path, { method = "GET", body, raw } = {}) {
     });
   } catch { throw Object.assign(new Error("network"), { code: "network" }); }
   const data = await res.json().catch(() => ({}));
+  if (data.error === "staff_only") { // session expired or never signed in
+    setStaff(false);
+    if (currentView !== "staff") { S.afterLogin = location.hash; location.hash = "#/staff"; }
+  }
   if (!res.ok) throw Object.assign(new Error(data.error), { code: data.error || "server_error", detail: data.detail });
   return data;
 }
@@ -83,7 +87,7 @@ function qrSvg(text) {
   q.make();
   return q.createSvgTag(4, 2);
 }
-const qrText = token => `${location.origin}/#/gate?token=${token}`;
+const qrText = token => token; // the gate scanner reads the booking code; nothing else is exposed
 
 // ---------- language & theme ----------
 function applyI18n() {
@@ -561,13 +565,44 @@ $("#chatForm").addEventListener("submit", e => {
   e.target.message.value = "";
 });
 
+// ---------- staff sign-in ----------
+function setStaff(on) {
+  S.staff = on;
+  $$("[data-staff]").forEach(el => { el.hidden = !on; });
+}
+function loadStaff() {
+  $("#staffError").hidden = true;
+  $("#staffForm").password.focus();
+}
+$("#staffForm").addEventListener("submit", async e => {
+  e.preventDefault();
+  try {
+    await api("/api/staff/login", { method: "POST", body: { password: e.target.password.value } });
+    e.target.reset();
+    setStaff(true);
+    location.hash = S.afterLogin || "#/dashboard";
+    S.afterLogin = null;
+  } catch (err) {
+    $("#staffError").textContent = errText(err);
+    $("#staffError").hidden = false;
+  }
+});
+$("#logoutBtn").onclick = async () => {
+  await api("/api/staff/logout", { method: "POST", body: {} }).catch(() => {});
+  setStaff(false);
+  location.hash = "#/";
+};
+
 // ---------- router ----------
-const VIEWS = { "": "book", my: "my", gate: "gate", dashboard: "dashboard", assistant: "assistant", privacy: "privacy", data: "data" };
-const LOADERS = { book: loadBook, my: loadMy, gate: loadGate, dashboard: loadDash, assistant: loadChat };
+const VIEWS = { "": "book", my: "my", gate: "gate", dashboard: "dashboard", assistant: "assistant", staff: "staff", privacy: "privacy", data: "data" };
+const LOADERS = { book: loadBook, my: loadMy, gate: loadGate, dashboard: loadDash, assistant: loadChat, staff: loadStaff };
+const STAFF_VIEWS = new Set(["gate", "dashboard"]);
 let currentView = null;
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
   const view = VIEWS[path] ?? "book";
+  if (STAFF_VIEWS.has(view) && !S.staff) { S.afterLogin = location.hash; return location.replace("#/staff"); }
+  if (view === "staff" && S.staff) return location.replace(S.afterLogin || "#/dashboard");
   $$("[data-view]").forEach(s => { s.hidden = s.dataset.view !== view; });
   $$("nav a").forEach(a => {
     if (a.getAttribute("href") === "#/" + (path in VIEWS ? path : "")) a.setAttribute("aria-current", "page");
@@ -592,5 +627,5 @@ setInterval(() => {
 
 applyTheme();
 applyI18n();
-route();
+api("/api/staff").then(r => setStaff(r.staff)).catch(() => {}).finally(route);
 refreshReminders();

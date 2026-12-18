@@ -1,10 +1,15 @@
 """Self-checks for the AI modules and the booking rules. Run: python3 -m unittest tests -v"""
+import http.client
+import json
 import os
 import tempfile
+import threading
 import unittest
 from datetime import timedelta
+from http.server import ThreadingHTTPServer
 
 os.environ["PARKING_DB"] = os.path.join(tempfile.mkdtemp(), "test.db")
+os.environ["STAFF_PASSWORD"] = "test-staff-pass"
 
 import lot  # noqa: E402
 import pricing  # noqa: E402
@@ -155,6 +160,61 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(lot.SPOTS[rec["spot"]]["category"], "regular")
         reply = server.api_chat({}, {"message": "how many free spots?", "role": "student"}, "u6")
         self.assertEqual(reply["intent"], "free")
+
+
+
+class StaffLoginTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        server.init_db()
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+
+    def setUp(self):
+        server.LOGIN_FAILS.clear()
+
+    def call(self, method, path, body=None, cookie=None):
+        con = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port)
+        headers = {"Content-Type": "application/json", **({"Cookie": cookie} if cookie else {})}
+        con.request(method, path, json.dumps(body) if body is not None else None, headers)
+        res = con.getresponse()
+        data = json.loads(res.read() or b"{}")
+        con.close()
+        return res.status, data, res.getheader("Set-Cookie")
+
+    def login(self, password):
+        status, data, set_cookie = self.call("POST", "/api/staff/login", {"password": password})
+        return status, data, set_cookie.split(";")[0] if set_cookie else None
+
+    def test_staff_pages_need_sign_in(self):
+        for method, path in server.STAFF_ONLY:
+            self.assertEqual(self.call(method, path, {} if method == "POST" else None)[0], 401, path)
+        self.assertEqual(self.call("GET", "/api/state")[0], 200)  # public pages stay public
+        self.assertFalse(self.call("GET", "/api/staff")[1]["staff"])
+
+    def test_sign_in_and_out(self):
+        self.assertEqual(self.login("wrong")[0], 401)
+        status, _, cookie = self.login("test-staff-pass")
+        self.assertEqual(status, 200)
+        self.assertTrue(self.call("GET", "/api/staff", cookie=cookie)[1]["staff"])
+        self.assertEqual(self.call("GET", "/api/dashboard", cookie=cookie)[0], 200)
+        _, _, set_cookie = self.call("POST", "/api/staff/logout", {}, cookie=cookie)
+        self.assertIn("Max-Age=0", set_cookie)
+        self.assertEqual(self.call("GET", "/api/dashboard", cookie=cookie)[0], 401)  # old cookie is dead
+
+    def test_cookie_flags_and_lockout(self):
+        _, _, _ = self.call("POST", "/api/staff/login", {"password": "x"})
+        set_cookie = self.call("POST", "/api/staff/login", {"password": "test-staff-pass"})[2]
+        self.assertIn("HttpOnly", set_cookie)
+        self.assertIn("SameSite=Strict", set_cookie)
+        for _ in range(server.LOGIN_MAX_FAILS):
+            self.assertEqual(self.login("nope")[0], 401)
+        self.assertEqual(self.login("test-staff-pass")[0], 429)  # locked even with the right password
 
 
 if __name__ == "__main__":

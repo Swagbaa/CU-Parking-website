@@ -1,3 +1,4 @@
 parking.db
 __pycache__/
 ai/neural_weights.json
+staff_password.txt

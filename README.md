@@ -15,6 +15,21 @@ python3 server.py
 Open http://localhost:8000. The first start creates `parking.db` with demo cars and bookings and trains
 the neural network (about 2 s). Delete `parking.db` to start fresh.
 
+### Staff sign-in
+
+The gate, the dashboard and plate reading are for parking staff only. Members of the public see
+Book, My bookings and Assistant; staff sign in from the *Staff sign-in* link in the footer.
+
+The password comes from the `STAFF_PASSWORD` environment variable. If it is not set, the first start
+generates a random one into `staff_password.txt` (not committed to git). After 5 wrong passwords from the
+same address, sign-in is blocked for 15 minutes. Sessions last 12 hours and end when the server restarts.
+
+```bash
+STAFF_PASSWORD='choose-a-long-password' python3 server.py
+```
+
+### Demo mode
+
 For the presentation, start in demo mode. It adds a clock to the dashboard that moves time forward
 (+15 min, +1 h) so reminders, the grace period and no-shows can be shown live. It is off by default
 because on a live site it would expire real bookings.
@@ -53,6 +68,6 @@ python3 -m unittest tests -v
 1. **Book**: enter a plate → *Best time & spot* (optimization) → read the cancellation/no-show terms → tick → *Pay* (simulated) → QR.
 2. **Profile**: switch to *VIP guest* or tick *Electric vehicle* → more stalls unlock (knowledge base; proof chain at `/api/kb?role=staff&ev=1`).
 3. **Price bars**: hover 17:00–19:00 → price, forecast, chance of a spot (ML + uncertainty).
-4. **Dashboard** (demo mode): *+1 h* a few times → reminder banner appears; past the grace period the booking turns into a no-show. No-show risk column (neural network).
-5. **Gate**: type the booking code → *Register entry* → early/late vs booked time; type a new plate → walk-in gets the nearest stall (BFS); *Register exit* → fee.
+4. **Dashboard** (staff sign-in, demo mode): *+1 h* a few times → reminder banner appears; past the grace period the booking turns into a no-show. No-show risk column (neural network).
+5. **Gate** (staff): type the booking code → *Register entry* → early/late vs booked time; type a new plate → walk-in gets the nearest stall (BFS); *Register exit* → fee.
 6. **Assistant**: “ხვალ 17 საათზე 2 საათით დამიჯავშნე” → recommendation with a *book* button (NLP).

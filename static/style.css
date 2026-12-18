@@ -200,6 +200,7 @@ th { color: var(--muted); font-weight: 600; }
 
 /* prose */
 .prose { max-width: 75ch; }
+.narrow { max-width: 440px; }
 .prose h2 { margin-top: 20px; }
 html[data-lang="en"] .l-ka, html[data-lang="ka"] .l-en { display: none; }
 
