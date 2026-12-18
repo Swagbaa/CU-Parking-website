@@ -11,7 +11,6 @@
   <meta property="og:type" content="website">
   <meta property="og:title" content="Campus Parking">
   <meta property="og:description" content="Find a free spot, book ahead, cancel in one tap.">
-  <meta name="robots" content="noindex">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b7fb5'/%3E%3Ctext x='16' y='23' font-size='20' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'%3EP%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
@@ -147,7 +146,7 @@
 <section data-view="dashboard" hidden>
   <div class="row-between">
     <h1 data-i18n="dash.title">Dashboard</h1>
-    <div class="clock card-inline">
+    <div class="clock card-inline" id="clockBox" hidden>
       <span><span data-i18n="dash.clock">Demo clock</span> <b class="mono" id="clockNow"></b></span>
       <div class="btn-row">
         <button class="btn ghost" data-clock="15">+15 min</button>
@@ -156,7 +155,7 @@
       </div>
     </div>
   </div>
-  <p class="sim" data-i18n="dash.clockNote">Simulation: the demo clock moves time forward for the whole system to show reminders, grace periods and no-shows.</p>
+  <p class="sim" id="clockNote" hidden data-i18n="dash.clockNote">Simulation: the demo clock moves time forward for the whole system to show reminders, grace periods and no-shows.</p>
   <div class="kpis" id="kpis"></div>
   <div class="grid-2">
     <div class="card"><h2 data-i18n="map.title">Live lot map</h2><div class="map" id="dashMap"></div></div>
@@ -186,7 +185,7 @@
 <section data-view="privacy" hidden>
   <h1 data-i18n="privacy.title">Privacy policy</h1>
   <div class="l-en prose card">
-    <p>Last updated: 18 December 2026. This is a university course project.</p>
+    <p>Last updated: 18 December 2026.</p>
     <h2>What we store</h2>
     <ul>
       <li>Your <b>license plate</b>, your role (student, staff, guest, VIP) and whether you need EV or accessible parking.</li>
@@ -215,7 +214,7 @@
     <p>You can ask the parking office to see or delete your data. Clearing this site's data in your browser removes your settings and the browser key.</p>
   </div>
   <div class="l-ka prose card">
-    <p>ბოლო განახლება: 2026 წლის 18 დეკემბერი. ეს არის უნივერსიტეტის საკურსო პროექტი.</p>
+    <p>ბოლო განახლება: 2026 წლის 18 დეკემბერი.</p>
     <h2>რას ვინახავთ</h2>
     <ul>
       <li>თქვენს <b>სახელმწიფო ნომერს</b>, სტატუსს (სტუდენტი, თანამშრომელი, სტუმარი, VIP) და გჭირდებათ თუ არა ელექტრომობილის ან შშმ პირთა ადგილი.</li>

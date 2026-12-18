@@ -142,6 +142,13 @@ class FlowTests(unittest.TestCase):
             server.api_entry({}, {"plate": "FF-666-FF"}, "gate")
         self.assertGreaterEqual(server.api_exit({}, {"plate": "FF-666-FF"}, "gate")["fee"], 0)
 
+    def test_demo_clock_off_on_live_site(self):
+        self.assertFalse(server.DEMO)
+        with self.assertRaises(server.ApiError) as e:
+            server.api_clock({}, {"add_minutes": 60}, "anyone")
+        self.assertEqual(e.exception.status, 404)
+        self.assertEqual(server.CLOCK["offset"], 0)
+
     def test_recommendation_and_chat(self):
         rec = server.api_recommend({}, {"role": "student", "duration": 120,
                                         "start": server.iso(server.now() + timedelta(days=6, hours=2))}, "u6")

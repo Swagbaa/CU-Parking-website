@@ -136,7 +136,7 @@ function renderMap(el, data, { onPick, allowed, plates, pick, path = [] } = {}) 
     } else {
       node = document.createElement("div");
       node.className = ch === "E" ? "cell entrance" : ch === "." ? `cell road${onPath.has(key) ? " path" : ""}` : "cell wall";
-      if (ch === "E") { node.textContent = "←"; node.title = "Entrance"; node.setAttribute("aria-label", "Entrance"); }
+      if (ch === "E") { node.textContent = "←"; node.title = t("map.entrance"); node.setAttribute("aria-label", t("map.entrance")); }
     }
     el.append(node);
   }));
@@ -237,7 +237,7 @@ $("#recBtn").onclick = async () => {
     setStart(r.start);
     renderBookMap();
     note(t("rec.note", { spot: r.spot, start: hm(r.start), end: hm(r.end), price: money(r.price),
-      saving: r.saving > 0.05 ? t("rec.saving", { saving: money(r.saving) }) : "", evaluated: r.evaluated, space: r.search_space }));
+      saving: r.saving > 0.05 ? t("rec.saving", { saving: money(r.saving) }) : "" }));
     quote();
   } catch (e) { note(errText(e)); }
 };
@@ -250,7 +250,7 @@ $("#nearBtn").onclick = async () => {
     S.path = r.path;
     setStart(ceil15(S.lot.now));
     renderBookMap();
-    note(t("near.note", { spot: r.spot, steps: r.steps }));
+    note(t("near.note", { spot: r.spot }));
     quote();
   } catch (e) { note(errText(e)); }
 };
@@ -492,6 +492,7 @@ function table(heads, rows) {
 const dm = iso => iso ? `${iso.slice(8, 10)}.${iso.slice(5, 7)} ${hm(iso)}` : "—";
 async function loadDash() {
   const d = await api("/api/dashboard");
+  $("#clockBox").hidden = $("#clockNote").hidden = !d.demo;
   $("#clockNow").textContent = fmtDT(d.now) + (d.clock_offset ? ` (+${d.clock_offset} min)` : "");
   const f = d.forecast_now;
   const kpi = (v, k) => `<div class="card kpi"><b>${v}</b><span>${esc(t(k))}</span></div>`;
@@ -502,7 +503,7 @@ async function loadDash() {
   $("#upcoming").innerHTML = table(["th.spot", "th.plate", "th.start", "th.risk"], d.upcoming.map(u => [
     esc(u.spot), `<span class="plate">${esc(u.plate)}</span>`, dm(u.start_at),
     `<span class="risk${u.no_show_risk > 0.4 ? " hi" : ""}"><i style="width:${Math.round(u.no_show_risk * 60)}px"></i>${Math.round(u.no_show_risk * 100)}%</span>`,
-  ])) + `<p class="muted">${esc(t("dash.nn", { ll: d.nn_metrics.test_log_loss, base: d.nn_metrics.baseline_log_loss, acc: Math.round(d.nn_metrics.test_accuracy * 100) }))}</p>`;
+  ]));
   $("#arrivals").innerHTML = table(["th.spot", "th.plate", "th.booked", "th.diff"], d.arrivals.map(a => [
     esc(a.spot), `<span class="plate">${esc(a.plate)}</span>`, dm(a.start_at),
     `<span class="badge ${a.arrival_diff > 5 ? "late" : "booked"}">${esc(arrivalText(a.arrival_diff, a.start_at, a.arrival_at))}</span>`,
@@ -534,7 +535,7 @@ async function sendChat(text) {
   addMsg(esc(text), true);
   try {
     const r = await api("/api/chat", { method: "POST", body: { message: text, ...profileBody() } });
-    const div = addMsg(`${esc(r.reply)}<span class="meta">NLP: ${esc(r.intent)} · ${r.confidence}</span>`);
+    const div = addMsg(esc(r.reply));
     if (r.action) {
       const b = document.createElement("button");
       b.className = "btn ghost";

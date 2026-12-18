@@ -15,6 +15,14 @@ python3 server.py
 Open http://localhost:8000. The first start creates `parking.db` with demo cars and bookings and trains
 the neural network (about 2 s). Delete `parking.db` to start fresh.
 
+For the presentation, start in demo mode. It adds a clock to the dashboard that moves time forward
+(+15 min, +1 h) so reminders, the grace period and no-shows can be shown live. It is off by default
+because on a live site it would expire real bookings.
+
+```bash
+python3 server.py --demo
+```
+
 Optional, for reading plates from photos: install Tesseract (`sudo pacman -S tesseract tesseract-data-eng`,
 `sudo apt install tesseract-ocr`, or `brew install tesseract`). Pillow improves results if installed.
 Without Tesseract, the gate asks you to type the plate.
@@ -45,6 +53,6 @@ python3 -m unittest tests -v
 1. **Book**: enter a plate → *Best time & spot* (optimization) → read the cancellation/no-show terms → tick → *Pay* (simulated) → QR.
 2. **Profile**: switch to *VIP guest* or tick *Electric vehicle* → more stalls unlock (knowledge base; proof chain at `/api/kb?role=staff&ev=1`).
 3. **Price bars**: hover 17:00–19:00 → price, forecast, chance of a spot (ML + uncertainty).
-4. **Dashboard**: *+1 h* a few times → reminder banner appears; past the grace period the booking turns into a no-show. No-show risk column (neural network).
+4. **Dashboard** (demo mode): *+1 h* a few times → reminder banner appears; past the grace period the booking turns into a no-show. No-show risk column (neural network).
 5. **Gate**: type the booking code → *Register entry* → early/late vs booked time; type a new plate → walk-in gets the nearest stall (BFS); *Register exit* → fee.
 6. **Assistant**: “ხვალ 17 საათზე 2 საათით დამიჯავშნე” → recommendation with a *book* button (NLP).

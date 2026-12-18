@@ -56,10 +56,10 @@ and in the privacy policy (“Use of artificial intelligence”), in Georgian an
 - **How:** state = (start time in 15-min steps within ±3 h, stall sorted by BFS distance).
   Cost = price + 0.05 ₾ × walking steps + 0.75 ₾ × hours away from the preferred time; taken or
   forbidden stalls cost ∞. Hill climbing moves to the best neighbour (±15 min, next stall) until stuck,
-  restarted 40 times from random states. The result says how many states it evaluated out of the whole
-  space; a test checks it matches brute force.
+  restarted 40 times from random states. The API response (`POST /api/recommend`) includes `evaluated`
+  and `search_space`, showing it checks only part of the space; a test checks it matches brute force.
 - **Code:** [ai/optimization.py:14](ai/optimization.py:14); cost function in `recommend()` [server.py:248](server.py:248).
-- **Demo:** Book → set 17:00 → *Best time & spot* → “Saves 2.48 ₾ against your time. Checked 140 of 156 options”.
+- **Demo:** Book → set 17:00 → *Best time & spot* → “Saves 2.48 ₾ against your time.”
 
 ## 5. Machine learning — demand forecast for dynamic pricing
 
@@ -78,7 +78,7 @@ and in the privacy policy (“Use of artificial intelligence”), in Georgian an
 - **How:** a 6 → 8 (tanh) → 1 (sigmoid) perceptron, written from scratch. Inputs: booking lead time,
   start hour (sin/cos), weekend, the plate's past no-show rate, duration. Trained with backpropagation
   and SGD on binary cross-entropy; 80/20 train/test split. Test log-loss beats the “always average”
-  baseline (shown on the dashboard). Weights are cached in `ai/neural_weights.json`.
+  baseline (see `nn_metrics` in `GET /api/dashboard`). Weights are cached in `ai/neural_weights.json`.
 - **Plate photos:** [ai/ocr.py](ai/ocr.py) runs Tesseract (its recogniser is an LSTM network), then fixes
   look-alike characters by position (O↔0, I↔1, S↔5 …) and validates the Georgian format `AB-123-CD`.
 - **Code:** [ai/neural.py:45](ai/neural.py:45) (`MLP`), [ai/neural.py:60](ai/neural.py:60) (`train`), used in
@@ -94,7 +94,7 @@ and in the privacy policy (“Use of artificial intelligence”), in Georgian an
   day, time (17:00, 5pm, 17 საათზე), duration (2 hours, 2 საათით) and spot type; (4) the answer uses live
   data: counts, pricing + uncertainty, the optimizer, the knowledge base.
 - **Code:** [ai/nlp.py:75](ai/nlp.py:75) (`classify`), [ai/nlp.py:82](ai/nlp.py:82) (`extract`), [ai/nlp.py:119](ai/nlp.py:119) (`respond`).
-- **Demo:** Assistant → the chips, or type freely. Each answer shows the detected intent and confidence.
+- **Demo:** Assistant → the chips, or type freely. `POST /api/chat` returns the detected intent, confidence and entities with each answer.
 
 ---
 
@@ -104,5 +104,5 @@ and in the privacy policy (“Use of artificial intelligence”), in Georgian an
 |---|---|
 | Booking, conflicts, cancellation and refunds, grace period and no-show fee | Payment: “Pay” records the booking as paid, no card or bank |
 | Entry/exit log, early/late vs booked time, overstay fees | Reminder 1 h before: shown in the browser (banner + browser notification), no SMS/email |
-| Plate reading from an uploaded photo (needs `tesseract` installed) | Demo clock on the dashboard moves time forward for the whole system |
+| Plate reading from an uploaded photo (needs `tesseract` installed) | Demo clock (only with `--demo`) moves time forward for the whole system |
 | QR code check-in (QR holds the booking code) | ML and NN training data are synthetic |

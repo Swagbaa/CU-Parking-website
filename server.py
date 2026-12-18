@@ -10,6 +10,7 @@ import random
 import re
 import secrets
 import sqlite3
+import sys
 import threading
 import traceback
 from contextlib import contextmanager
@@ -28,7 +29,8 @@ DB_PATH = os.environ.get("PARKING_DB", str(ROOT / "parking.db"))
 POLICY = knowledge.POLICY
 FMT = "%Y-%m-%dT%H:%M"
 LOCK = threading.Lock()
-CLOCK = {"offset": 0}  # demo clock, minutes ahead of real time (simulation for the defense)
+DEMO = "--demo" in sys.argv or os.environ.get("PARKING_DEMO") == "1"  # enables the demo clock for presentations
+CLOCK = {"offset": 0}  # demo clock, minutes ahead of real time
 WALK_COST = 0.05       # GEL per grid step from the entrance
 SHIFT_COST = 0.75      # GEL per hour away from the preferred start
 MAX_BODY = 10 * 1024 * 1024
@@ -204,7 +206,7 @@ def api_state(q, body, owner):
         housekeeping(con)
         states = spot_states(con)
     spots = [{**v, "status": states[k]["status"], "distance": DISTANCE[k]} for k, v in lot.SPOTS.items()]
-    return {"now": iso(now()), "clock_offset": CLOCK["offset"], "layout": lot.LAYOUT, "entrance": lot.ENTRANCE,
+    return {"now": iso(now()), "clock_offset": CLOCK["offset"], "demo": DEMO, "layout": lot.LAYOUT, "entrance": lot.ENTRANCE,
             "size_m": lot.SIZE_M, "spots": spots, "counts": counts(states), "policy": POLICY}
 
 
@@ -491,7 +493,7 @@ def api_dashboard(q, body, owner):
         arrivals = [dict(a) for a in con.execute("SELECT spot, plate, start_at, arrival_at, arrival_diff FROM reservations "
                                                  "WHERE arrival_at IS NOT NULL ORDER BY arrival_at DESC LIMIT 10")]
     mean, std = ml.forecast(t.weekday(), t.hour)
-    return {"now": iso(t), "clock_offset": CLOCK["offset"], "counts": counts(states),
+    return {"now": iso(t), "clock_offset": CLOCK["offset"], "demo": DEMO, "counts": counts(states),
             "spots": [{**v, **states[k]} for k, v in lot.SPOTS.items()], "layout": lot.LAYOUT, "entrance": lot.ENTRANCE,
             "revenue_today": round(res["v"] + fees["v"], 2), "no_shows_today": res["ns"] or 0,
             "cancelled_today": res["c"] or 0, "upcoming": upcoming, "movements": movements, "arrivals": arrivals,
@@ -501,6 +503,8 @@ def api_dashboard(q, body, owner):
 
 
 def api_clock(q, body, owner):
+    if not DEMO:  # moving time on a live site would expire real bookings
+        raise ApiError(404, "not_found")
     if body.get("reset"):
         CLOCK["offset"] = 0
     else:
@@ -623,7 +627,7 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     init_db()
     port = int(os.environ.get("PORT", 8000))
-    print(f"Campus Parking running on http://localhost:{port}")
+    print(f"Campus Parking running on http://localhost:{port}" + (" (demo mode: demo clock on)" if DEMO else ""))
     ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
 
 
