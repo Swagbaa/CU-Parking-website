@@ -29,7 +29,6 @@
     <a href="#/gate" data-i18n="nav.gate">Gate</a>
     <a href="#/dashboard" data-i18n="nav.dash">Dashboard</a>
     <a href="#/assistant" data-i18n="nav.chat">Assistant</a>
-    <a href="#/ai" data-i18n="nav.ai">AI</a>
   </nav>
   <div class="toggles">
     <button class="btn ghost" id="langBtn" aria-label="Change language">ქართ</button>
@@ -74,7 +73,6 @@
         <label class="check"><input type="checkbox" name="ev"> <span data-i18n="profile.ev">Electric vehicle</span></label>
         <label class="check"><input type="checkbox" name="disabled"> <span data-i18n="profile.disabled">Disability parking permit</span></label>
         <p class="kb" id="kbLine"></p>
-        <details><summary data-i18n="profile.why">Why? (knowledge base reasoning)</summary><ol class="mono small-list" id="kbProof"></ol></details>
       </form>
 
       <form class="card" id="bookForm">
@@ -184,18 +182,6 @@
   </div>
 </section>
 
-<!-- AI DISCLOSURE -->
-<section data-view="ai" hidden>
-  <h1 data-i18n="ai.title">How this website uses AI</h1>
-  <div class="l-en prose">
-    <p><b>This website uses artificial intelligence.</b> The parts below are automated. Access rules are explainable and you can always book, cancel and pay without the assistant.</p>
-  </div>
-  <div class="l-ka prose">
-    <p><b>ეს ვებგვერდი იყენებს ხელოვნურ ინტელექტს.</b> ქვემოთ ჩამოთვლილი ნაწილები ავტომატიზებულია. წვდომის წესები ახსნადია და დაჯავშნა, გაუქმება და გადახდა ასისტენტის გარეშეც შეგიძლიათ.</p>
-  </div>
-  <div class="ai-grid" id="aiGrid"></div>
-</section>
-
 <!-- PRIVACY -->
 <section data-view="privacy" hidden>
   <h1 data-i18n="privacy.title">Privacy policy</h1>
@@ -212,8 +198,17 @@
     <p>To hold your spot, check you in at the gate, calculate the fee and apply the cancellation and no-show rules you accepted before paying.</p>
     <h2>Photos</h2>
     <p>A plate photo is read once and deleted right away. We keep only the plate text.</p>
-    <h2>Automated decisions</h2>
-    <p>Prices, recommendations and no-show risk are calculated automatically (see <a href="#/ai">How we use AI</a>). No-show risk is shown to staff only and never changes your price.</p>
+    <h2>Use of artificial intelligence</h2>
+    <p>This website uses AI. These parts are automated:</p>
+    <ul>
+      <li><b>Prices</b> change with forecast demand: busy hours (16:00–20:00) cost more.</li>
+      <li><b>Recommendations</b>: the nearest free spot and the cheapest time and spot to book.</li>
+      <li><b>Chance of a free spot</b> if you come without booking.</li>
+      <li><b>Plate reading</b> from a gate photo.</li>
+      <li><b>No-show risk</b> for each booking, shown to staff only. It never changes your price.</li>
+      <li>The <b>assistant</b> answers questions in Georgian and English. It can be wrong: check the price and time before you pay.</li>
+    </ul>
+    <p>Who may use VIP, accessible and EV spots is decided by fixed, explainable rules, not by AI. You can always book, cancel and pay without the assistant.</p>
     <h2>Sharing</h2>
     <p>We do not sell or share your data. The QR code library is loaded from the jsDelivr CDN, which sees your IP address.</p>
     <h2>Your rights</h2>
@@ -232,8 +227,17 @@
     <p>ადგილის შესანარჩუნებლად, შესასვლელთან რეგისტრაციისთვის, საფასურის გამოსათვლელად და გადახდამდე დათანხმებული გაუქმებისა და გამოუცხადებლობის წესების გამოსაყენებლად.</p>
     <h2>ფოტოები</h2>
     <p>ნომრის ფოტო ერთხელ იკითხება და მაშინვე იშლება. ვინახავთ მხოლოდ ნომრის ტექსტს.</p>
-    <h2>ავტომატური გადაწყვეტილებები</h2>
-    <p>ფასები, რეკომენდაციები და გამოუცხადებლობის რისკი ავტომატურად გამოითვლება (იხ. <a href="#/ai">AI-ის გამოყენება</a>). რისკს მხოლოდ პერსონალი ხედავს და ის თქვენს ფასს არ ცვლის.</p>
+    <h2>ხელოვნური ინტელექტის გამოყენება</h2>
+    <p>ეს ვებგვერდი იყენებს ხელოვნურ ინტელექტს. ავტომატიზებულია:</p>
+    <ul>
+      <li><b>ფასები</b> იცვლება მოსალოდნელი მოთხოვნის მიხედვით: დატვირთული საათები (16:00–20:00) უფრო ძვირია.</li>
+      <li><b>რეკომენდაციები</b>: უახლოესი თავისუფალი ადგილი და დაჯავშნის ყველაზე იაფი დრო და ადგილი.</li>
+      <li><b>თავისუფალი ადგილის პოვნის შანსი</b>, თუ ჯავშნის გარეშე მოხვალთ.</li>
+      <li><b>ნომრის ამოცნობა</b> შესასვლელთან გადაღებული ფოტოდან.</li>
+      <li><b>გამოუცხადებლობის რისკი</b> თითოეული ჯავშნისთვის — მას მხოლოდ პერსონალი ხედავს და ის თქვენს ფასს არ ცვლის.</li>
+      <li><b>ასისტენტი</b> პასუხობს კითხვებს ქართულად და ინგლისურად. შეიძლება შეცდეს: გადახდამდე გადაამოწმეთ ფასი და დრო.</li>
+    </ul>
+    <p>ვის შეუძლია VIP, შშმ პირთა და ელექტრომობილის ადგილების გამოყენება, წყდება ფიქსირებული, ახსნადი წესებით და არა AI-ით. დაჯავშნა, გაუქმება და გადახდა ყოველთვის შეგიძლიათ ასისტენტის გარეშე.</p>
     <h2>გაზიარება</h2>
     <p>მონაცემებს არ ვყიდით და არ ვაზიარებთ. QR კოდის ბიბლიოთეკა იტვირთება jsDelivr-იდან, რომელიც ხედავს თქვენს IP მისამართს.</p>
     <h2>თქვენი უფლებები</h2>
@@ -276,8 +280,7 @@
 </main>
 
 <footer class="foot">
-  <p><b data-i18n="foot.ai">This site uses AI</b> — <span data-i18n="foot.aiText">price forecasts, recommendations, plate reading, no-show prediction and the assistant.</span> <a href="#/ai" data-i18n="foot.aiLink">How we use AI</a></p>
-  <p class="sim" data-i18n="foot.sim">Simulated: payments (no money moves), reminders (shown in this browser), demo clock.</p>
+  <p><b data-i18n="foot.ai">This site uses AI</b> — <span data-i18n="foot.aiText">price forecasts, recommendations, plate reading, no-show prediction and the assistant.</span> <a href="#/privacy" data-i18n="foot.aiLink">How we use AI</a></p>
   <p><a href="#/privacy" data-i18n="privacy.title">Privacy policy</a> · <a href="#/data" data-i18n="data.title">Data collection policy</a></p>
 </footer>
 

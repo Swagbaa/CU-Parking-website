@@ -43,7 +43,7 @@ python3 -m unittest tests -v
 ## Demo script for the defense
 
 1. **Book**: enter a plate → *Best time & spot* (optimization) → read the cancellation/no-show terms → tick → *Pay* (simulated) → QR.
-2. **Profile**: switch to *VIP guest* or tick *Electric vehicle* → more stalls unlock → *Why?* (knowledge base).
+2. **Profile**: switch to *VIP guest* or tick *Electric vehicle* → more stalls unlock (knowledge base; proof chain at `/api/kb?role=staff&ev=1`).
 3. **Price bars**: hover 17:00–19:00 → price, forecast, chance of a spot (ML + uncertainty).
 4. **Dashboard**: *+1 h* a few times → reminder banner appears; past the grace period the booking turns into a no-show. No-show risk column (neural network).
 5. **Gate**: type the booking code → *Register entry* → early/late vs booked time; type a new plate → walk-in gets the nearest stall (BFS); *Register exit* → fee.

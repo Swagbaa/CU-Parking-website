@@ -1,13 +1,13 @@
 # Where the seven AI directions are used
 
 Every algorithm is written by hand in Python's standard library (no ML packages), so each one can be
-opened, read and explained at the defense. The in-app page **AI** (`#/ai`) shows the same list in
-Georgian and English, and each entry links to the screen where you can watch it work.
+opened, read and explained at the defense. Users are told the site uses AI in the footer of every page
+and in the privacy policy (“Use of artificial intelligence”), in Georgian and English.
 
 | # | Direction | Algorithm | Code | Seen in the app |
 |---|-----------|-----------|------|-----------------|
 | 1 | Search | Breadth-first search on the lot grid | [ai/search.py](ai/search.py) | Book → **Nearest free now**; Gate → walk-in gets a spot |
-| 2 | Knowledge | Facts + Horn rules, forward chaining with proofs | [ai/knowledge.py](ai/knowledge.py) | Book → profile card → **Why?** |
+| 2 | Knowledge | Facts + Horn rules, forward chaining with proofs | [ai/knowledge.py](ai/knowledge.py) | Book → profile card: “You may park in …”; VIP/EV/accessible stalls unlock on the map |
 | 3 | Uncertainty | Beta-Binomial probability of a free spot | [ai/uncertainty.py](ai/uncertainty.py) | Book → price bars, “chance of a spot without booking” |
 | 4 | Optimization | Hill climbing with random restarts | [ai/optimization.py](ai/optimization.py) | Book → **Best time & spot**; Assistant booking answers |
 | 5 | Machine learning | k-nearest-neighbours regression | [ai/ml.py](ai/ml.py) | Dynamic prices; Dashboard → forecast vs live |
@@ -36,7 +36,8 @@ Georgian and English, and each entry links to the screen where you can watch it 
   and read by the booking logic and the assistant.
 - **Code:** [ai/knowledge.py:47](ai/knowledge.py:47) (`forward_chain`), [ai/knowledge.py:61](ai/knowledge.py:61) (`explain`).
   Booking is refused with `not_allowed` in [server.py:337](server.py:337).
-- **Demo:** Book → change *I am* / tick *Electric vehicle* → VIP/EV stalls unlock on the map; open *Why?*.
+- **Demo:** Book → change *I am* / tick *Electric vehicle* → VIP/EV stalls unlock on the map. To show the proof
+  chain, open `http://localhost:8000/api/kb?role=staff&ev=1`: the `proofs` field lists each rule that fired.
 
 ## 3. Uncertainty — probability of finding a spot without booking
 

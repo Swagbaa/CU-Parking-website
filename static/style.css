@@ -121,8 +121,6 @@ input[type="checkbox"] { width: 22px; min-height: 22px; height: 22px; accent-col
 input[type="file"] { padding: 8px; }
 .fields-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 @media (max-width: 480px) { .fields-3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .fields-3 label:first-child { grid-column: 1 / -1; } }
-details summary { cursor: pointer; color: var(--primary); font-weight: 600; }
-.small-list { margin: 8px 0 0; padding-left: 22px; font-size: .95rem; }
 .kb { margin: 4px 0 8px; }
 .note { margin: 14px 0 0; padding: 12px 14px; background: var(--primary-soft); border-radius: 10px; }
 
@@ -200,12 +198,7 @@ th { color: var(--muted); font-weight: 600; }
 .chips button { min-height: 36px; padding: 6px 12px; }
 .chat-input { display: flex; gap: 8px; }
 
-/* AI page & prose */
-.ai-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 16px; margin-top: 16px; }
-.ai-grid .card h2 { color: var(--strong); }
-.ai-grid dl { margin: 0; }
-.ai-grid dt { font-weight: 700; margin-top: 8px; }
-.ai-grid dd { margin: 2px 0 0; }
+/* prose */
 .prose { max-width: 75ch; }
 .prose h2 { margin-top: 20px; }
 html[data-lang="en"] .l-ka, html[data-lang="ka"] .l-en { display: none; }

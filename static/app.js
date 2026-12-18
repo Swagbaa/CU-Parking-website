@@ -193,7 +193,6 @@ async function loadKb() {
   const r = await api("/api/kb?" + new URLSearchParams({ role: p.role, ev: +p.ev, disabled: +p.disabled }));
   S.allowed = r.allowed;
   $("#kbLine").textContent = t("profile.allowed", { list: r.allowed.map(c => t("cat." + c)).join(", ") });
-  $("#kbProof").innerHTML = [...new Set(Object.values(r.proofs).flat())].map(s => `<li>${esc(s)}</li>`).join("");
 }
 
 async function loadLot() {
@@ -561,20 +560,9 @@ $("#chatForm").addEventListener("submit", e => {
   e.target.message.value = "";
 });
 
-// ---------- AI page ----------
-function loadAi() {
-  const i = S.lang === "ka" ? 1 : 0;
-  $("#aiGrid").innerHTML = AI_USES.map((u, n) => `
-    <article class="card">
-      <h2>${n + 1}. ${esc(u.name[i])}</h2>
-      <dl><dt>${esc(t("ai.where"))}</dt><dd>${esc(u.where[i])}</dd><dt>${esc(t("ai.how"))}</dt><dd>${esc(u.how[i])}</dd></dl>
-      <div class="btn-row"><a class="btn ghost" href="${u.href}">${esc(t("ai.try"))}</a></div>
-    </article>`).join("");
-}
-
 // ---------- router ----------
-const VIEWS = { "": "book", my: "my", gate: "gate", dashboard: "dashboard", assistant: "assistant", ai: "ai", privacy: "privacy", data: "data" };
-const LOADERS = { book: loadBook, my: loadMy, gate: loadGate, dashboard: loadDash, assistant: loadChat, ai: loadAi };
+const VIEWS = { "": "book", my: "my", gate: "gate", dashboard: "dashboard", assistant: "assistant", privacy: "privacy", data: "data" };
+const LOADERS = { book: loadBook, my: loadMy, gate: loadGate, dashboard: loadDash, assistant: loadChat };
 let currentView = null;
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");
