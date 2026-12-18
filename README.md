@@ -1,0 +1,50 @@
+# Campus Parking
+
+University parking web app: live lot map, booking with free cancellation, grace period and no-show
+fee, gate entry/exit (plate photo or QR), dynamic hourly prices, operator dashboard, and a bilingual
+AI assistant. Georgian and English, light and dark mode, phone to desktop.
+
+## Run
+
+Needs only Python 3.10+ (no packages).
+
+```bash
+python3 server.py
+```
+
+Open http://localhost:8000. The first start creates `parking.db` with demo cars and bookings and trains
+the neural network (about 2 s). Delete `parking.db` to start fresh.
+
+Optional, for reading plates from photos: install Tesseract (`sudo pacman -S tesseract tesseract-data-eng`,
+`sudo apt install tesseract-ocr`, or `brew install tesseract`). Pillow improves results if installed.
+Without Tesseract, the gate asks you to type the plate.
+
+## Test
+
+```bash
+python3 -m unittest tests -v
+```
+
+## Where things are
+
+- `server.py` — HTTP server, database, booking/gate/dashboard logic
+- `lot.py` — lot layout traced from the 20 m × 50 m plan (18 stalls)
+- `pricing.py` — time-of-day bands × demand × spot category
+- `ai/` — the seven AI directions, one file each: see [AI_USAGE.md](AI_USAGE.md)
+- `static/` — the single-page front end (`index.html`, `style.css`, `i18n.js`, `app.js`)
+
+## Rules (stored in `ai/knowledge.py`)
+
+- Free cancellation until 60 min before the start; later, 50 % refund.
+- Grace period 15 min after the start; then the booking is cancelled, the price is kept and a 5 ₾ no-show fee is charged.
+- Reminder 1 h before the start.
+- A booked stall is held for its driver from 2 h before the start.
+
+## Demo script for the defense
+
+1. **Book**: enter a plate → *Best time & spot* (optimization) → read the cancellation/no-show terms → tick → *Pay* (simulated) → QR.
+2. **Profile**: switch to *VIP guest* or tick *Electric vehicle* → more stalls unlock → *Why?* (knowledge base).
+3. **Price bars**: hover 17:00–19:00 → price, forecast, chance of a spot (ML + uncertainty).
+4. **Dashboard**: *+1 h* a few times → reminder banner appears; past the grace period the booking turns into a no-show. No-show risk column (neural network).
+5. **Gate**: type the booking code → *Register entry* → early/late vs booked time; type a new plate → walk-in gets the nearest stall (BFS); *Register exit* → fee.
+6. **Assistant**: “ხვალ 17 საათზე 2 საათით დამიჯავშნე” → recommendation with a *book* button (NLP).

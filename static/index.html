@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en" data-lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Campus Parking — book, park, pay</title>
+  <meta name="description" content="University parking: live free spots, booking with free cancellation, dynamic hourly prices and an AI assistant. Georgian and English.">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e8f5fc" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0b1a22" media="(prefers-color-scheme: dark)">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Campus Parking">
+  <meta property="og:description" content="Find a free spot, book ahead, cancel in one tap.">
+  <meta name="robots" content="noindex">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b7fb5'/%3E%3Ctext x='16' y='23' font-size='20' font-family='Arial' font-weight='700' fill='white' text-anchor='middle'%3EP%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
+  <script src="/i18n.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main" data-i18n="skip">Skip to content</a>
+<header class="top">
+  <a class="brand" href="#/"><span class="logo" aria-hidden="true">P</span><span data-i18n="brand">Campus Parking</span></a>
+  <button class="btn ghost menu-btn" id="menuBtn" aria-expanded="false" aria-controls="nav" data-i18n="menu">Menu</button>
+  <nav id="nav" aria-label="Main">
+    <a href="#/" data-i18n="nav.book">Book</a>
+    <a href="#/my" data-i18n="nav.my">My bookings</a>
+    <a href="#/gate" data-i18n="nav.gate">Gate</a>
+    <a href="#/dashboard" data-i18n="nav.dash">Dashboard</a>
+    <a href="#/assistant" data-i18n="nav.chat">Assistant</a>
+    <a href="#/ai" data-i18n="nav.ai">AI</a>
+  </nav>
+  <div class="toggles">
+    <button class="btn ghost" id="langBtn" aria-label="Change language">ქართ</button>
+    <button class="btn ghost" id="themeBtn" aria-label="Toggle dark mode"><span aria-hidden="true">◐</span></button>
+  </div>
+</header>
+
+<div id="reminder" class="banner" role="alert" hidden></div>
+
+<main id="main" tabindex="-1">
+
+<!-- BOOK -->
+<section data-view="book">
+  <h1 data-i18n="book.title">Find and book a spot</h1>
+  <div class="grid-2">
+    <div class="card">
+      <div class="row-between">
+        <h2 data-i18n="map.title">Live lot map</h2>
+        <span class="muted" id="bookCounts"></span>
+      </div>
+      <div class="map" id="bookMap"></div>
+      <ul class="legend">
+        <li><i class="sw free"></i><span data-i18n="st.free">Free</span></li>
+        <li><i class="sw reserved"></i><span data-i18n="st.reserved">Reserved</span></li>
+        <li><i class="sw occupied"></i><span data-i18n="st.occupied">Occupied</span></li>
+        <li><i class="sw pick"></i><span data-i18n="st.selected">Your pick</span></li>
+      </ul>
+    </div>
+
+    <div class="stack">
+      <form class="card" id="profileForm">
+        <h2 data-i18n="profile.title">You and your car</h2>
+        <label><span data-i18n="profile.plate">License plate</span>
+          <input name="plate" class="mono" autocomplete="off" placeholder="AB-123-CD" required maxlength="12"></label>
+        <label><span data-i18n="profile.role">I am</span>
+          <select name="role">
+            <option value="student" data-i18n="role.student">Student</option>
+            <option value="staff" data-i18n="role.staff">Staff</option>
+            <option value="guest" data-i18n="role.guest">Guest</option>
+            <option value="vip" data-i18n="role.vip">VIP guest</option>
+          </select></label>
+        <label class="check"><input type="checkbox" name="ev"> <span data-i18n="profile.ev">Electric vehicle</span></label>
+        <label class="check"><input type="checkbox" name="disabled"> <span data-i18n="profile.disabled">Disability parking permit</span></label>
+        <p class="kb" id="kbLine"></p>
+        <details><summary data-i18n="profile.why">Why? (knowledge base reasoning)</summary><ol class="mono small-list" id="kbProof"></ol></details>
+      </form>
+
+      <form class="card" id="bookForm">
+        <h2 data-i18n="when.title">When</h2>
+        <div class="fields-3">
+          <label><span data-i18n="when.date">Date</span><input type="date" name="date" required></label>
+          <label><span data-i18n="when.start">Start</span><input type="time" name="time" step="900" required></label>
+          <label><span data-i18n="when.duration">Duration</span>
+            <select name="duration">
+              <option value="30">0:30</option><option value="60">1:00</option><option value="90">1:30</option>
+              <option value="120" selected>2:00</option><option value="180">3:00</option><option value="240">4:00</option>
+              <option value="360">6:00</option><option value="480">8:00</option>
+            </select></label>
+        </div>
+        <div class="btn-row">
+          <button class="btn" type="button" id="recBtn" data-i18n="when.recommend">Best time &amp; spot</button>
+          <button class="btn ghost" type="button" id="nearBtn" data-i18n="when.nearest">Nearest free now</button>
+        </div>
+        <p class="note" id="recNote" hidden></p>
+      </form>
+    </div>
+  </div>
+
+  <div class="card" id="quoteCard" hidden aria-live="polite"></div>
+
+  <div class="card">
+    <div class="row-between">
+      <h2 data-i18n="prices.title">Prices and demand by hour</h2>
+      <span class="muted" id="pricesDate"></span>
+    </div>
+    <p class="muted" data-i18n="prices.hint">Price per hour for a regular spot. Darker bars = busier hours. Tap a bar to pick that start time.</p>
+    <div class="bars" id="bars" role="group"></div>
+    <p class="bar-detail" id="barDetail" aria-live="polite"></p>
+  </div>
+</section>
+
+<!-- MY BOOKINGS -->
+<section data-view="my" hidden>
+  <div class="row-between">
+    <h1 data-i18n="my.title">My bookings</h1>
+    <button class="btn ghost" id="notifyBtn" data-i18n="my.notify">Turn on reminders</button>
+  </div>
+  <p class="muted" data-i18n="my.hint">Bookings made in this browser. Cancel any time with one tap.</p>
+  <div class="stack" id="myList"></div>
+</section>
+
+<!-- GATE -->
+<section data-view="gate" hidden>
+  <h1 data-i18n="gate.title">Gate: entry and exit</h1>
+  <div class="grid-2">
+    <form class="card stack" id="gateForm">
+      <label><span data-i18n="profile.plate">License plate</span>
+        <input name="plate" class="mono" autocomplete="off" placeholder="AB-123-CD" maxlength="12"></label>
+      <label class="file"><span data-i18n="gate.photo">Read plate from a photo</span>
+        <input type="file" name="photo" accept="image/*" capture="environment"></label>
+      <p class="muted" data-i18n="gate.photoHint">Crop the photo to the plate for the best result.</p>
+      <label><span data-i18n="gate.token">Or booking code (from the QR)</span>
+        <input name="token" class="mono" autocomplete="off" maxlength="6" placeholder="A1B2C3"></label>
+      <button class="btn ghost" type="button" id="scanBtn" hidden data-i18n="gate.scan">Scan QR with camera</button>
+      <video id="scanVideo" playsinline muted hidden></video>
+      <div class="btn-row">
+        <button class="btn" type="submit" name="act" value="entry" data-i18n="gate.entry">Register entry</button>
+        <button class="btn ghost" type="submit" name="act" value="exit" data-i18n="gate.exit">Register exit</button>
+      </div>
+    </form>
+    <div class="card" id="gateResult" aria-live="polite"><p class="muted" data-i18n="gate.idle">Results appear here.</p></div>
+  </div>
+  <div class="card"><h2 data-i18n="map.title">Live lot map</h2><div class="map" id="gateMap"></div></div>
+</section>
+
+<!-- DASHBOARD -->
+<section data-view="dashboard" hidden>
+  <div class="row-between">
+    <h1 data-i18n="dash.title">Dashboard</h1>
+    <div class="clock card-inline">
+      <span><span data-i18n="dash.clock">Demo clock</span> <b class="mono" id="clockNow"></b></span>
+      <div class="btn-row">
+        <button class="btn ghost" data-clock="15">+15 min</button>
+        <button class="btn ghost" data-clock="60">+1 h</button>
+        <button class="btn ghost" data-clock="reset" data-i18n="dash.reset">Reset</button>
+      </div>
+    </div>
+  </div>
+  <p class="sim" data-i18n="dash.clockNote">Simulation: the demo clock moves time forward for the whole system to show reminders, grace periods and no-shows.</p>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid-2">
+    <div class="card"><h2 data-i18n="map.title">Live lot map</h2><div class="map" id="dashMap"></div></div>
+    <div class="stack">
+      <div class="card"><h2 data-i18n="dash.upcoming">Upcoming bookings</h2><div id="upcoming"></div></div>
+      <div class="card"><h2 data-i18n="dash.arrivals">Arrivals vs booked time</h2><div id="arrivals"></div></div>
+    </div>
+  </div>
+  <div class="card"><h2 data-i18n="dash.movements">Entries and exits</h2><div id="movements"></div></div>
+</section>
+
+<!-- ASSISTANT -->
+<section data-view="assistant" hidden>
+  <h1 data-i18n="chat.title">Parking assistant</h1>
+  <p class="muted" data-i18n="chat.hint">An AI assistant that understands Georgian and English. It can be wrong: check the price and time before you pay.</p>
+  <div class="card chat">
+    <div class="chat-log" id="chatLog" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form class="chat-input" id="chatForm">
+      <input name="message" autocomplete="off" maxlength="500" required data-i18n-ph="chat.ph" placeholder="Ask anything about parking">
+      <button class="btn" data-i18n="chat.send">Send</button>
+    </form>
+  </div>
+</section>
+
+<!-- AI DISCLOSURE -->
+<section data-view="ai" hidden>
+  <h1 data-i18n="ai.title">How this website uses AI</h1>
+  <div class="l-en prose">
+    <p><b>This website uses artificial intelligence.</b> The parts below are automated. Access rules are explainable and you can always book, cancel and pay without the assistant.</p>
+  </div>
+  <div class="l-ka prose">
+    <p><b>ეს ვებგვერდი იყენებს ხელოვნურ ინტელექტს.</b> ქვემოთ ჩამოთვლილი ნაწილები ავტომატიზებულია. წვდომის წესები ახსნადია და დაჯავშნა, გაუქმება და გადახდა ასისტენტის გარეშეც შეგიძლიათ.</p>
+  </div>
+  <div class="ai-grid" id="aiGrid"></div>
+</section>
+
+<!-- PRIVACY -->
+<section data-view="privacy" hidden>
+  <h1 data-i18n="privacy.title">Privacy policy</h1>
+  <div class="l-en prose card">
+    <p>Last updated: 18 December 2026. This is a university course project.</p>
+    <h2>What we store</h2>
+    <ul>
+      <li>Your <b>license plate</b>, your role (student, staff, guest, VIP) and whether you need EV or accessible parking.</li>
+      <li>Your <b>bookings</b>: spot, times, price, refunds and penalties.</li>
+      <li><b>Entry and exit times</b> of cars at the gate.</li>
+      <li>A random <b>browser key</b> that links bookings to this browser. We have no accounts, names, emails or phone numbers.</li>
+    </ul>
+    <h2>Why</h2>
+    <p>To hold your spot, check you in at the gate, calculate the fee and apply the cancellation and no-show rules you accepted before paying.</p>
+    <h2>Photos</h2>
+    <p>A plate photo is read once and deleted right away. We keep only the plate text.</p>
+    <h2>Automated decisions</h2>
+    <p>Prices, recommendations and no-show risk are calculated automatically (see <a href="#/ai">How we use AI</a>). No-show risk is shown to staff only and never changes your price.</p>
+    <h2>Sharing</h2>
+    <p>We do not sell or share your data. The QR code library is loaded from the jsDelivr CDN, which sees your IP address.</p>
+    <h2>Your rights</h2>
+    <p>You can ask the parking office to see or delete your data. Clearing this site's data in your browser removes your settings and the browser key.</p>
+  </div>
+  <div class="l-ka prose card">
+    <p>ბოლო განახლება: 2026 წლის 18 დეკემბერი. ეს არის უნივერსიტეტის საკურსო პროექტი.</p>
+    <h2>რას ვინახავთ</h2>
+    <ul>
+      <li>თქვენს <b>სახელმწიფო ნომერს</b>, სტატუსს (სტუდენტი, თანამშრომელი, სტუმარი, VIP) და გჭირდებათ თუ არა ელექტრომობილის ან შშმ პირთა ადგილი.</li>
+      <li>თქვენს <b>ჯავშნებს</b>: ადგილს, დროს, ფასს, დაბრუნებულ თანხასა და ჯარიმებს.</li>
+      <li>ავტომობილის <b>შესვლისა და გასვლის დროს</b>.</li>
+      <li>შემთხვევით <b>ბრაუზერის გასაღებს</b>, რომელიც ჯავშნებს ამ ბრაუზერს უკავშირებს. ანგარიშებს, სახელებს, ელფოსტასა და ტელეფონს არ ვაგროვებთ.</li>
+    </ul>
+    <h2>რისთვის</h2>
+    <p>ადგილის შესანარჩუნებლად, შესასვლელთან რეგისტრაციისთვის, საფასურის გამოსათვლელად და გადახდამდე დათანხმებული გაუქმებისა და გამოუცხადებლობის წესების გამოსაყენებლად.</p>
+    <h2>ფოტოები</h2>
+    <p>ნომრის ფოტო ერთხელ იკითხება და მაშინვე იშლება. ვინახავთ მხოლოდ ნომრის ტექსტს.</p>
+    <h2>ავტომატური გადაწყვეტილებები</h2>
+    <p>ფასები, რეკომენდაციები და გამოუცხადებლობის რისკი ავტომატურად გამოითვლება (იხ. <a href="#/ai">AI-ის გამოყენება</a>). რისკს მხოლოდ პერსონალი ხედავს და ის თქვენს ფასს არ ცვლის.</p>
+    <h2>გაზიარება</h2>
+    <p>მონაცემებს არ ვყიდით და არ ვაზიარებთ. QR კოდის ბიბლიოთეკა იტვირთება jsDelivr-იდან, რომელიც ხედავს თქვენს IP მისამართს.</p>
+    <h2>თქვენი უფლებები</h2>
+    <p>შეგიძლიათ პარკინგის ოფისს მოსთხოვოთ თქვენი მონაცემების ნახვა ან წაშლა. ბრაუზერში ამ საიტის მონაცემების წაშლა შლის თქვენს პარამეტრებს და ბრაუზერის გასაღებს.</p>
+  </div>
+</section>
+
+<!-- DATA COLLECTION -->
+<section data-view="data" hidden>
+  <h1 data-i18n="data.title">Data collection policy</h1>
+  <div class="l-en prose card">
+    <table class="plain">
+      <thead><tr><th>Data</th><th>Where</th><th>Kept for</th></tr></thead>
+      <tbody>
+        <tr><td>License plate, role, EV / permit flags</td><td>Server, with each booking</td><td>12 months</td></tr>
+        <tr><td>Bookings, refunds, penalties</td><td>Server</td><td>12 months (accounting)</td></tr>
+        <tr><td>Entry and exit times</td><td>Server</td><td>12 months</td></tr>
+        <tr><td>Plate photo</td><td>Server memory only</td><td>Deleted after reading</td></tr>
+        <tr><td>Chat messages</td><td>Not stored</td><td>—</td></tr>
+        <tr><td>Language, theme, profile, browser key</td><td>Your browser (localStorage)</td><td>Until you clear it</td></tr>
+      </tbody>
+    </table>
+    <p>We collect only what is needed to run the parking lot. No cookies, no analytics, no advertising trackers.</p>
+  </div>
+  <div class="l-ka prose card">
+    <table class="plain">
+      <thead><tr><th>მონაცემი</th><th>სად</th><th>ვადა</th></tr></thead>
+      <tbody>
+        <tr><td>სახელმწიფო ნომერი, სტატუსი, ელექტრომობილი / ნებართვა</td><td>სერვერზე, ჯავშანთან ერთად</td><td>12 თვე</td></tr>
+        <tr><td>ჯავშნები, დაბრუნებული თანხა, ჯარიმები</td><td>სერვერზე</td><td>12 თვე (ბუღალტერია)</td></tr>
+        <tr><td>შესვლისა და გასვლის დრო</td><td>სერვერზე</td><td>12 თვე</td></tr>
+        <tr><td>ნომრის ფოტო</td><td>მხოლოდ სერვერის მეხსიერებაში</td><td>იშლება წაკითხვისთანავე</td></tr>
+        <tr><td>ჩატის შეტყობინებები</td><td>არ ინახება</td><td>—</td></tr>
+        <tr><td>ენა, თემა, პროფილი, ბრაუზერის გასაღები</td><td>თქვენს ბრაუზერში (localStorage)</td><td>სანამ არ წაშლით</td></tr>
+      </tbody>
+    </table>
+    <p>ვაგროვებთ მხოლოდ იმას, რაც პარკინგის მუშაობისთვის აუცილებელია. ქუქი-ფაილები, ანალიტიკა და სარეკლამო თრექერები არ გამოიყენება.</p>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <p><b data-i18n="foot.ai">This site uses AI</b> — <span data-i18n="foot.aiText">price forecasts, recommendations, plate reading, no-show prediction and the assistant.</span> <a href="#/ai" data-i18n="foot.aiLink">How we use AI</a></p>
+  <p class="sim" data-i18n="foot.sim">Simulated: payments (no money moves), reminders (shown in this browser), demo clock.</p>
+  <p><a href="#/privacy" data-i18n="privacy.title">Privacy policy</a> · <a href="#/data" data-i18n="data.title">Data collection policy</a></p>
+</footer>
+
+<div class="overlay" id="overlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle">
+    <h2 id="dlgTitle"></h2>
+    <div id="dlgBody"></div>
+    <div class="btn-row end">
+      <button class="btn ghost" id="dlgNo"></button>
+      <button class="btn" id="dlgYes"></button>
+    </div>
+  </div>
+</div>
+</body>
+</html>

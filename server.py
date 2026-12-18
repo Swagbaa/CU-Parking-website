@@ -1,0 +1,631 @@
+#!/usr/bin/env python3
+"""Campus Parking — university parking management web app.
+
+Standard library only. Run:  python3 server.py   then open http://localhost:8000
+"""
+import json
+import mimetypes
+import os
+import random
+import re
+import secrets
+import sqlite3
+import threading
+import traceback
+from contextlib import contextmanager
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+import lot
+import pricing
+from ai import knowledge, ml, neural, nlp, ocr, optimization, search, uncertainty
+
+ROOT = Path(__file__).parent
+STATIC = ROOT / "static"
+DB_PATH = os.environ.get("PARKING_DB", str(ROOT / "parking.db"))
+POLICY = knowledge.POLICY
+FMT = "%Y-%m-%dT%H:%M"
+LOCK = threading.Lock()
+CLOCK = {"offset": 0}  # demo clock, minutes ahead of real time (simulation for the defense)
+WALK_COST = 0.05       # GEL per grid step from the entrance
+SHIFT_COST = 0.75      # GEL per hour away from the preferred start
+MAX_BODY = 10 * 1024 * 1024
+
+
+class ApiError(Exception):
+    def __init__(self, status, code, detail=None):
+        super().__init__(code)
+        self.status, self.code, self.detail = status, code, detail
+
+
+def now():
+    return (datetime.now() + timedelta(minutes=CLOCK["offset"])).replace(second=0, microsecond=0)
+
+
+def iso(dt):
+    return dt.strftime(FMT)
+
+
+def parse_dt(s):
+    try:
+        return datetime.strptime(str(s)[:16], FMT)
+    except ValueError:
+        raise ApiError(400, "bad_input", "datetime")
+
+
+def ceil15(dt):
+    return dt + timedelta(minutes=(-dt.minute) % 15)
+
+
+# ---------- database ----------
+
+@contextmanager
+def db():
+    """Connection that commits on success, rolls back on error, and always closes."""
+    con = sqlite3.connect(DB_PATH, timeout=10)
+    con.row_factory = sqlite3.Row
+    try:
+        with con:
+            yield con
+    finally:
+        con.close()
+
+
+def init_db():
+    with db() as con:
+        con.executescript("""
+        CREATE TABLE IF NOT EXISTS reservations(
+            id INTEGER PRIMARY KEY, token TEXT UNIQUE NOT NULL, owner TEXT NOT NULL, plate TEXT NOT NULL,
+            role TEXT NOT NULL, ev INTEGER NOT NULL, disabled INTEGER NOT NULL, spot TEXT NOT NULL,
+            start_at TEXT NOT NULL, end_at TEXT NOT NULL, price REAL NOT NULL, status TEXT NOT NULL,
+            created_at TEXT NOT NULL, refund REAL DEFAULT 0, penalty REAL DEFAULT 0,
+            arrival_at TEXT, arrival_diff INTEGER);
+        CREATE TABLE IF NOT EXISTS sessions(
+            id INTEGER PRIMARY KEY, plate TEXT NOT NULL, spot TEXT NOT NULL, reservation_id INTEGER,
+            entry_at TEXT NOT NULL, exit_at TEXT, fee REAL DEFAULT 0, method TEXT NOT NULL);
+        """)
+        if not con.execute("SELECT 1 FROM sessions LIMIT 1").fetchone():
+            seed(con)
+
+
+def random_plate(rng):
+    L = "ABCDEFGHIJKLMNOPRSTUVWXZ"
+    return f"{rng.choice(L)}{rng.choice(L)}-{rng.randint(100, 999)}-{rng.choice(L)}{rng.choice(L)}"
+
+
+def seed(con):
+    """Demo data relative to the current time so the lot looks alive on first start."""
+    rng, t = random.Random(11), now()
+    regular = [s for s, v in lot.SPOTS.items() if v["category"] == "regular"]
+    for spot in rng.sample(regular, 7):
+        con.execute("INSERT INTO sessions(plate, spot, entry_at, method) VALUES (?,?,?,'manual')",
+                    (random_plate(rng), spot, iso(t - timedelta(minutes=rng.randint(20, 240)))))
+    free = [s for s in regular if not con.execute("SELECT 1 FROM sessions WHERE spot=?", (s,)).fetchone()]
+    plans = [(free[0], 40, 120), (free[1], -5, 90), (free[2], 180, 120), ("B3", 24 * 60 + 60, 180),
+             ("C2", -2 * 24 * 60, 120, "completed"), ("C3", -24 * 60, 60, "no_show")]
+    for spot, start_in, dur, *status in plans:
+        start = ceil15(t) + timedelta(minutes=start_in)
+        st = status[0] if status else "booked"
+        cat = lot.SPOTS[spot]["category"]
+        con.execute("""INSERT INTO reservations(token, owner, plate, role, ev, disabled, spot, start_at, end_at, price,
+                       status, created_at, penalty) VALUES (?,?,?,?,0,0,?,?,?,?,?,?,?)""",
+                    (secrets.token_hex(3).upper(), "seed", random_plate(rng), "vip" if cat == "vip" else "student", spot,
+                     iso(start), iso(start + timedelta(minutes=dur)),
+                     pricing.price_for_interval(start, start + timedelta(minutes=dur), cat),
+                     st, iso(start - timedelta(hours=rng.randint(2, 72))), POLICY["no_show_fee"] if st == "no_show" else 0))
+
+
+def housekeeping(con):
+    """Bookings whose grace period has passed become no-shows: price kept, no-show fee added."""
+    cutoff = iso(now() - timedelta(minutes=POLICY["grace_min"]))
+    con.execute("UPDATE reservations SET status='no_show', penalty=? WHERE status='booked' AND start_at < ?",
+                (POLICY["no_show_fee"], cutoff))
+
+
+def spot_states(con):
+    t = now()
+    states = {sid: {"status": "free"} for sid in lot.SPOTS}
+    hold = iso(t + timedelta(minutes=POLICY["hold_before_min"]))
+    for r in con.execute("SELECT id, spot, start_at FROM reservations WHERE status='booked' AND start_at <= ?", (hold,)):
+        states[r["spot"]] = {"status": "reserved", "reservation": r["id"], "start": r["start_at"]}
+    for s in con.execute("SELECT spot, plate, entry_at FROM sessions WHERE exit_at IS NULL"):
+        states[s["spot"]] = {"status": "occupied", "plate": s["plate"], "since": s["entry_at"]}
+    return states
+
+
+def counts(states):
+    c = {"free": 0, "occupied": 0, "reserved": 0}
+    for s in states.values():
+        c[s["status"]] += 1
+    return {**c, "total": len(states)}
+
+
+def live(con):
+    t = now()
+    return (t.replace(minute=0), counts(spot_states(con))["occupied"] / len(lot.SPOTS))
+
+
+def nearest_free(states, allowed):
+    """SEARCH: BFS from the entrance to the closest free stall this driver may use."""
+    def goal(c):
+        sid = lot.BY_CELL[c]
+        return states[sid]["status"] == "free" and lot.SPOTS[sid]["category"] in allowed
+    found, path, _ = search.bfs(lot.LAYOUT, lot.ENTRANCE, goal)
+    return (lot.BY_CELL[found], path) if found else (None, [])
+
+
+DISTANCE = {lot.BY_CELL[c]: d for c, d in search.bfs(lot.LAYOUT, lot.ENTRANCE)[2].items() if c in lot.BY_CELL}
+
+
+# ---------- profile & validation ----------
+
+def get_profile(body):
+    role = body.get("role", "guest")
+    if role not in knowledge.ROLES:
+        raise ApiError(400, "bad_input", "role")
+    flag = lambda v: v in (True, 1, "1", "true")  # query strings arrive as text
+    return {"role": role, "ev": flag(body.get("ev")), "disabled": flag(body.get("disabled"))}
+
+
+def get_plate(value):
+    plate = ocr.normalize(str(value or ""))
+    if not 4 <= len(plate) <= 12:
+        raise ApiError(400, "bad_plate")
+    return plate
+
+
+def busy_intervals(con, exclude_id=None):
+    rows = con.execute("SELECT id, spot, plate, start_at, end_at FROM reservations WHERE status IN ('booked','active')")
+    return [r for r in rows if r["id"] != exclude_id]
+
+
+def spot_free_for(con, spot, start, end, busy=None, states=None):
+    busy = busy if busy is not None else busy_intervals(con)
+    states = states or spot_states(con)
+    s, e = iso(start), iso(end)
+    if any(b["spot"] == spot and b["start_at"] < e and s < b["end_at"] for b in busy):
+        return False
+    # a parked car has no known exit time: assume it may stay up to the hold window
+    return not (states[spot]["status"] == "occupied" and start < now() + timedelta(minutes=POLICY["hold_before_min"]))
+
+
+def policy_terms(start, price):
+    return {**POLICY, "free_cancel_until": iso(start - timedelta(minutes=POLICY["free_cancel_min"])),
+            "late_cancel_refund": round(price * POLICY["late_cancel_refund"], 2),  # GEL, overrides the policy share
+            "arrive_by": iso(start + timedelta(minutes=POLICY["grace_min"]))}
+
+
+# ---------- API: lot, pricing, recommendation ----------
+
+def api_state(q, body, owner):
+    with db() as con:
+        housekeeping(con)
+        states = spot_states(con)
+    spots = [{**v, "status": states[k]["status"], "distance": DISTANCE[k]} for k, v in lot.SPOTS.items()]
+    return {"now": iso(now()), "clock_offset": CLOCK["offset"], "layout": lot.LAYOUT, "entrance": lot.ENTRANCE,
+            "size_m": lot.SIZE_M, "spots": spots, "counts": counts(states), "policy": POLICY}
+
+
+def api_nearest(q, body, owner):
+    profile = get_profile(q)
+    with db() as con:
+        housekeeping(con)
+        states = spot_states(con)
+    allowed = knowledge.allowed_categories(profile)
+    spot, path = nearest_free(states, allowed)
+    return {"spot": spot, "path": path, "steps": len(path) - 1 if path else None}
+
+
+def hour_table(day):
+    start = datetime.combine(day, datetime.min.time())
+    rows = []
+    with db() as con:
+        housekeeping(con)
+        busy = busy_intervals(con)
+        lv = live(con)
+    n_regular = sum(1 for s in lot.SPOTS.values() if s["category"] == "regular")
+    for h in range(24):
+        t = start + timedelta(hours=h)
+        s, e = iso(t), iso(t + timedelta(hours=1))
+        booked = len({b["spot"] for b in busy if b["start_at"] < e and s < b["end_at"]
+                      and lot.SPOTS[b["spot"]]["category"] == "regular"})
+        mean, std = ml.forecast(t.weekday(), h)
+        b = pricing.band(h)
+        rows.append({"hour": h, "band": b[3], "band_ka": b[4], "base": b[2],
+                     "multiplier": pricing.demand_multiplier(t, lv), "rate": pricing.hourly_rate(t, "regular", lv),
+                     "occupancy": round(mean, 3), "occupancy_std": round(std, 3), "booked": booked,
+                     "p_free": round(uncertainty.p_spot_free(n_regular - booked, mean, std), 3)})
+    return rows
+
+
+def api_pricing(q, body, owner):
+    day = parse_dt((q.get("date") or iso(now())[:10]) + "T00:00").date()
+    return {"date": day.isoformat(), "hours": hour_table(day), "categories": pricing.CATEGORY_MULT}
+
+
+def recommend(profile, pref, duration, flex_h=3):
+    """OPTIMIZATION: cheapest (start, stall) near the preferred time for this driver."""
+    allowed = knowledge.allowed_categories(profile)
+    first = max(pref - timedelta(hours=flex_h), ceil15(now()))
+    starts, t = [], first
+    while t <= pref + timedelta(hours=flex_h):
+        starts.append(t)
+        t += timedelta(minutes=15)
+    spots = sorted((s for s in lot.SPOTS if lot.SPOTS[s]["category"] in allowed), key=DISTANCE.get)
+    if not starts or not spots:
+        return None
+    with db() as con:
+        housekeeping(con)
+        busy, states, lv = busy_intervals(con), spot_states(con), live(con)
+    span = timedelta(minutes=duration)
+    prices = {}
+
+    def price(i, cat):
+        if (i, cat) not in prices:
+            prices[i, cat] = pricing.price_for_interval(starts[i], starts[i] + span, cat, lv)
+        return prices[i, cat]
+
+    def cost(i, j):
+        sid = spots[j]
+        if not spot_free_for(None, sid, starts[i], starts[i] + span, busy, states):
+            return float("inf")
+        shift = abs((starts[i] - pref).total_seconds()) / 3600
+        return price(i, lot.SPOTS[sid]["category"]) + WALK_COST * DISTANCE[sid] + SHIFT_COST * shift
+
+    best, ij, evaluated = optimization.hill_climb(len(starts), len(spots), cost)
+    if ij is None or best == float("inf"):
+        return None
+    i, j = ij
+    sid, cat = spots[j], lot.SPOTS[spots[j]]["category"]
+    at_pref = pricing.price_for_interval(max(pref, ceil15(now())), max(pref, ceil15(now())) + span, cat, lv)
+    mean, std = ml.forecast(starts[i].weekday(), starts[i].hour)
+    return {"spot": sid, "category": cat, "start": iso(starts[i]), "end": iso(starts[i] + span), "duration": duration,
+            "price": price(i, cat), "distance": DISTANCE[sid], "cost": round(best, 2),
+            "saving": round(max(0.0, at_pref - price(i, cat)), 2), "price_at_preferred": at_pref,
+            "evaluated": evaluated, "search_space": len(starts) * len(spots),
+            "p_free_walk_in": round(uncertainty.p_spot_free(
+                sum(1 for s in lot.SPOTS.values() if s["category"] == "regular"), mean, std), 3)}
+
+
+def api_recommend(q, body, owner):
+    profile = get_profile(body)
+    duration = int(body.get("duration", 120))
+    if not 30 <= duration <= 720:
+        raise ApiError(400, "bad_duration")
+    rec = recommend(profile, parse_dt(body.get("start") or iso(now())), duration, int(body.get("flex_h", 3)))
+    if not rec:
+        raise ApiError(409, "no_spot")
+    return rec
+
+
+def api_kb(q, body, owner):
+    return knowledge.reasoning(get_profile(q))
+
+
+# ---------- API: reservations ----------
+
+def row_out(r, t=None):
+    d = dict(r)
+    t = t or now()
+    start = parse_dt(d["start_at"])
+    d.update(policy_terms(start, d["price"]))
+    d["refund_if_cancelled"] = (d["price"] if t <= start - timedelta(minutes=POLICY["free_cancel_min"])
+                                else round(d["price"] * POLICY["late_cancel_refund"], 2))
+    d["reminder"] = d["status"] == "booked" and start - timedelta(minutes=POLICY["reminder_min"]) <= t
+    d.pop("owner", None)
+    return d
+
+
+def api_reserve(q, body, owner):
+    """Create a reservation, or with dry_run return the quote shown before payment."""
+    profile = get_profile(body)
+    plate = get_plate(body.get("plate"))
+    spot = body.get("spot")
+    if spot not in lot.SPOTS:
+        raise ApiError(400, "bad_input", "spot")
+    duration = int(body.get("duration", 0))
+    if not 30 <= duration <= 720:
+        raise ApiError(400, "bad_duration")
+    start = parse_dt(body.get("start"))
+    end = start + timedelta(minutes=duration)
+    t = now()
+    if start < t - timedelta(minutes=1) or start > t + timedelta(days=14):
+        raise ApiError(400, "bad_start")
+    cat = lot.SPOTS[spot]["category"]
+    if cat not in knowledge.allowed_categories(profile):
+        raise ApiError(403, "not_allowed", knowledge.reasoning(profile))
+    with LOCK, db() as con:
+        housekeeping(con)
+        busy = busy_intervals(con)
+        if not spot_free_for(con, spot, start, end, busy):
+            raise ApiError(409, "spot_taken")
+        if any(b["plate"] == plate and b["start_at"] < iso(end) and iso(start) < b["end_at"] for b in busy):
+            raise ApiError(409, "plate_overlap")
+        price = pricing.price_for_interval(start, end, cat, live(con))
+        quote = {"spot": spot, "category": cat, "plate": plate, "start_at": iso(start), "end_at": iso(end),
+                 "price": price, **policy_terms(start, price)}
+        if body.get("dry_run"):
+            return quote
+        token = secrets.token_hex(3).upper()
+        while con.execute("SELECT 1 FROM reservations WHERE token=?", (token,)).fetchone():
+            token = secrets.token_hex(3).upper()
+        cur = con.execute("""INSERT INTO reservations(token, owner, plate, role, ev, disabled, spot, start_at, end_at,
+                             price, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,'booked',?)""",
+                          (token, owner, plate, profile["role"], profile["ev"], profile["disabled"], spot,
+                           iso(start), iso(end), price, iso(t)))
+        return row_out(con.execute("SELECT * FROM reservations WHERE id=?", (cur.lastrowid,)).fetchone())
+
+
+def api_my(q, body, owner):
+    with db() as con:
+        housekeeping(con)
+        rows = con.execute("SELECT * FROM reservations WHERE owner=? ORDER BY start_at DESC LIMIT 50", (owner,))
+        t = now()
+        return {"now": iso(t), "reservations": [row_out(r, t) for r in rows]}
+
+
+def api_cancel(q, body, owner, rid):
+    with LOCK, db() as con:
+        housekeeping(con)
+        r = con.execute("SELECT * FROM reservations WHERE id=? AND owner=?", (rid, owner)).fetchone()
+        if not r:
+            raise ApiError(404, "not_found")
+        if r["status"] != "booked":
+            raise ApiError(409, "cannot_cancel")
+        refund = row_out(r)["refund_if_cancelled"]
+        con.execute("UPDATE reservations SET status='cancelled', refund=? WHERE id=?", (refund, rid))
+        return row_out(con.execute("SELECT * FROM reservations WHERE id=?", (rid,)).fetchone())
+
+
+# ---------- API: gate (entry / exit) ----------
+
+def find_booking(con, body):
+    token = str(body.get("token") or "").strip().upper()
+    if token:
+        r = con.execute("SELECT * FROM reservations WHERE token=? AND status IN ('booked','active')", (token,)).fetchone()
+        if not r:
+            raise ApiError(404, "token_unknown")
+        return r["plate"], r
+    plate = get_plate(body.get("plate"))
+    hold = iso(now() + timedelta(minutes=POLICY["hold_before_min"]))
+    r = con.execute("SELECT * FROM reservations WHERE plate=? AND status='booked' AND start_at <= ? ORDER BY start_at LIMIT 1",
+                    (plate, hold)).fetchone()
+    return plate, r
+
+
+def api_entry(q, body, owner):
+    method = body.get("method") if body.get("method") in ("manual", "photo", "qr") else "manual"
+    with LOCK, db() as con:
+        housekeeping(con)
+        plate, r = find_booking(con, body)
+        if r and r["status"] == "active" or con.execute("SELECT 1 FROM sessions WHERE plate=? AND exit_at IS NULL", (plate,)).fetchone():
+            raise ApiError(409, "already_inside")
+        t, states = now(), spot_states(con)
+        if r:
+            spot, path, moved = r["spot"], None, False
+            if states[spot]["status"] == "occupied":  # previous driver overstayed: give the nearest allowed stall
+                spot, path = nearest_free(states, knowledge.allowed_categories(dict(r)))
+                moved = True
+                if not spot:
+                    raise ApiError(409, "lot_full")
+            else:
+                path = search.bfs(lot.LAYOUT, lot.ENTRANCE, lambda c: c == lot.cell(spot))[1]
+            diff = round((t - parse_dt(r["start_at"])).total_seconds() / 60)
+            con.execute("UPDATE reservations SET status='active', arrival_at=?, arrival_diff=?, spot=? WHERE id=?",
+                        (iso(t), diff, spot, r["id"]))
+            con.execute("INSERT INTO sessions(plate, spot, reservation_id, entry_at, method) VALUES (?,?,?,?,?)",
+                        (plate, spot, r["id"], iso(t), method))
+            verdict = "early" if diff < -5 else "late" if diff > 5 else "on_time"
+            return {"kind": "reservation", "plate": plate, "spot": spot, "path": path, "moved": moved,
+                    "reserved_start": r["start_at"], "arrival": iso(t), "diff_min": diff, "verdict": verdict}
+        spot, path = nearest_free(states, knowledge.allowed_categories({"role": "guest"}))
+        if not spot:
+            raise ApiError(409, "lot_full")
+        con.execute("INSERT INTO sessions(plate, spot, entry_at, method) VALUES (?,?,?,?)", (plate, spot, iso(t), method))
+        return {"kind": "walk_in", "plate": plate, "spot": spot, "path": path, "arrival": iso(t),
+                "rate_now": pricing.hourly_rate(t, "regular", live(con))}
+
+
+def api_exit(q, body, owner):
+    with LOCK, db() as con:
+        housekeeping(con)
+        plate = find_booking(con, body)[0] if body.get("token") else get_plate(body.get("plate"))
+        s = con.execute("SELECT * FROM sessions WHERE plate=? AND exit_at IS NULL", (plate,)).fetchone()
+        if not s:
+            raise ApiError(404, "not_inside")
+        t, entry, lv = now(), parse_dt(s["entry_at"]), live(con)
+        cat = lot.SPOTS[s["spot"]]["category"]
+        early = overstay = 0.0
+        if s["reservation_id"]:
+            r = con.execute("SELECT * FROM reservations WHERE id=?", (s["reservation_id"],)).fetchone()
+            start, end = parse_dt(r["start_at"]), parse_dt(r["end_at"])
+            early = pricing.price_for_interval(entry, min(t, start), cat, lv) if entry < start else 0.0
+            overstay = pricing.price_for_interval(max(end, entry), t, cat, lv) if t > end else 0.0
+            fee = round(early + overstay, 2)
+            con.execute("UPDATE reservations SET status='completed' WHERE id=?", (r["id"],))
+        else:
+            fee = pricing.price_for_interval(entry, t, cat, lv)
+        con.execute("UPDATE sessions SET exit_at=?, fee=? WHERE id=?", (iso(t), fee, s["id"]))
+        return {"plate": plate, "spot": s["spot"], "entry": s["entry_at"], "exit": iso(t),
+                "minutes": round((t - entry).total_seconds() / 60), "fee": fee, "prepaid": bool(s["reservation_id"]),
+                "early_fee": round(early, 2), "overstay_fee": round(overstay, 2)}
+
+
+def api_ocr(q, raw, owner):
+    if not raw:
+        raise ApiError(400, "bad_input")
+    try:
+        plate, text = ocr.read_plate(raw)
+    except ocr.OCRUnavailable:
+        raise ApiError(501, "ocr_unavailable")
+    except Exception:
+        raise ApiError(422, "ocr_failed")
+    if not plate:
+        raise ApiError(422, "ocr_failed", text)
+    return {"plate": plate, "raw": text}
+
+
+# ---------- API: dashboard, clock, chat ----------
+
+def api_dashboard(q, body, owner):
+    t = now()
+    today = iso(t)[:10]
+    with db() as con:
+        housekeeping(con)
+        states = spot_states(con)
+        upcoming = []
+        for r in con.execute("SELECT * FROM reservations WHERE status='booked' ORDER BY start_at LIMIT 30"):
+            past = con.execute("SELECT COUNT(*) n, SUM(status='no_show') ns FROM reservations WHERE plate=? AND id<>? "
+                               "AND status IN ('completed','no_show')", (r["plate"], r["id"])).fetchone()
+            start, end = parse_dt(r["start_at"]), parse_dt(r["end_at"])
+            risk = neural.no_show_risk((start - parse_dt(r["created_at"])).total_seconds() / 3600, start.hour,
+                                       start.weekday() >= 5, (past["ns"] or 0) / past["n"] if past["n"] else 0.0,
+                                       (end - start).total_seconds() / 3600)
+            upcoming.append({**row_out(r, t), "no_show_risk": round(risk, 3)})
+        movements = [dict(m) for m in con.execute("SELECT * FROM sessions ORDER BY id DESC LIMIT 15")]
+        res = con.execute("SELECT COALESCE(SUM(price - refund + penalty),0) v, SUM(status='no_show') ns, "
+                          "SUM(status='cancelled') c FROM reservations WHERE substr(start_at,1,10)=?", (today,)).fetchone()
+        fees = con.execute("SELECT COALESCE(SUM(fee),0) v FROM sessions WHERE substr(exit_at,1,10)=?", (today,)).fetchone()
+        arrivals = [dict(a) for a in con.execute("SELECT spot, plate, start_at, arrival_at, arrival_diff FROM reservations "
+                                                 "WHERE arrival_at IS NOT NULL ORDER BY arrival_at DESC LIMIT 10")]
+    mean, std = ml.forecast(t.weekday(), t.hour)
+    return {"now": iso(t), "clock_offset": CLOCK["offset"], "counts": counts(states),
+            "spots": [{**v, **states[k]} for k, v in lot.SPOTS.items()], "layout": lot.LAYOUT, "entrance": lot.ENTRANCE,
+            "revenue_today": round(res["v"] + fees["v"], 2), "no_shows_today": res["ns"] or 0,
+            "cancelled_today": res["c"] or 0, "upcoming": upcoming, "movements": movements, "arrivals": arrivals,
+            "forecast_now": {"mean": round(mean, 3), "std": round(std, 3),
+                             "live": round(counts(states)["occupied"] / len(lot.SPOTS), 3)},
+            "expected_no_shows": round(sum(u["no_show_risk"] for u in upcoming), 2), "nn_metrics": neural.METRICS}
+
+
+def api_clock(q, body, owner):
+    if body.get("reset"):
+        CLOCK["offset"] = 0
+    else:
+        CLOCK["offset"] = max(0, min(14 * 24 * 60, CLOCK["offset"] + int(body.get("add_minutes", 0))))
+    return {"now": iso(now()), "clock_offset": CLOCK["offset"]}
+
+
+def api_chat(q, body, owner):
+    text = str(body.get("message", ""))[:500].strip()
+    if not text:
+        raise ApiError(400, "bad_input")
+    profile = get_profile(body)
+
+    def price(dt):
+        with db() as con:
+            lv = live(con)
+        row = hour_table(dt.date())[dt.hour]
+        return {**row, "rate": pricing.hourly_rate(dt, "regular", lv)}
+
+    def counts_now():
+        with db() as con:
+            housekeeping(con)
+            return counts(spot_states(con))
+
+    svc = {"now": now, "policy": POLICY, "counts": counts_now, "price": price, "reasoning": knowledge.reasoning,
+           "recommend": lambda when, dur: recommend(profile, when, dur, 2)}
+    return nlp.respond(text, svc, profile)
+
+
+ROUTES = {
+    ("GET", "/api/state"): api_state, ("GET", "/api/nearest"): api_nearest, ("GET", "/api/pricing"): api_pricing,
+    ("GET", "/api/kb"): api_kb, ("GET", "/api/my"): api_my, ("GET", "/api/dashboard"): api_dashboard,
+    ("POST", "/api/recommend"): api_recommend, ("POST", "/api/reservations"): api_reserve,
+    ("POST", "/api/gate/entry"): api_entry, ("POST", "/api/gate/exit"): api_exit, ("POST", "/api/ocr"): api_ocr,
+    ("POST", "/api/clock"): api_clock, ("POST", "/api/chat"): api_chat,
+}
+CANCEL = re.compile(r"^/api/reservations/(\d+)/cancel$")
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "CampusParking/1.0"
+
+    def do_GET(self):
+        self.handle_request("GET")
+
+    def do_POST(self):
+        self.handle_request("POST")
+
+    def handle_request(self, method):
+        url = urlparse(self.path)
+        try:
+            if not url.path.startswith("/api/"):
+                return self.serve_static(url.path) if method == "GET" else self.send_json(405, {"error": "method"})
+            q = {k: v[0] for k, v in parse_qs(url.query).items()}
+            owner = (self.headers.get("X-Owner") or "")[:64] or "anonymous"
+            body = self.read_body(raw=url.path == "/api/ocr") if method == "POST" else {}
+            if m := CANCEL.match(url.path):
+                if method != "POST":
+                    raise ApiError(405, "method")
+                return self.send_json(200, api_cancel(q, body, owner, int(m[1])))
+            fn = ROUTES.get((method, url.path))
+            if not fn:
+                raise ApiError(404, "not_found")
+            self.send_json(200, fn(q, body, owner))
+        except ApiError as e:
+            self.send_json(e.status, {"error": e.code, "detail": e.detail})
+        except (ValueError, TypeError):
+            self.send_json(400, {"error": "bad_input"})
+        except Exception:
+            traceback.print_exc()
+            self.send_json(500, {"error": "server_error"})
+
+    def read_body(self, raw=False):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > MAX_BODY:
+            raise ApiError(413, "too_large")
+        data = self.rfile.read(n) if n else b""
+        if raw:
+            return data
+        try:
+            body = json.loads(data or b"{}")
+        except ValueError:
+            raise ApiError(400, "bad_input")
+        if not isinstance(body, dict):
+            raise ApiError(400, "bad_input")
+        return body
+
+    def headers_common(self):
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline'; "
+                         "img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'")
+
+    def send_json(self, status, obj):
+        data = json.dumps(obj, ensure_ascii=False).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.headers_common()
+        self.end_headers()
+        self.wfile.write(data)
+
+    def serve_static(self, path):
+        f = (STATIC / (path.lstrip("/") or "index.html")).resolve()
+        if not f.is_relative_to(STATIC.resolve()) or not f.is_file():
+            f = STATIC / "index.html"  # single-page app: unknown paths get the app
+        data = f.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", (mimetypes.guess_type(f.name)[0] or "application/octet-stream") +
+                         ("; charset=utf-8" if f.suffix in (".html", ".css", ".js") else ""))
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-cache")
+        self.headers_common()
+        self.end_headers()
+        self.wfile.write(data)
+
+
+def main():
+    init_db()
+    port = int(os.environ.get("PORT", 8000))
+    print(f"Campus Parking running on http://localhost:{port}")
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
