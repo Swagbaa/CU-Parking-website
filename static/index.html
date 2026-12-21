@@ -26,7 +26,7 @@
     <a href="#/" data-i18n="nav.book">Book</a>
     <a href="#/my" data-i18n="nav.my">My bookings</a>
     <a href="#/assistant" data-i18n="nav.chat">Assistant</a>
-    <a href="#/gate" data-staff hidden data-i18n="nav.gate">Gate</a>
+    <a href="#/gate" data-i18n="nav.gate">Gate</a>
     <a href="#/dashboard" data-staff hidden data-i18n="nav.dash">Dashboard</a>
     <button class="btn ghost" type="button" id="logoutBtn" data-staff hidden data-i18n="staff.logout">Sign out</button>
   </nav>
@@ -60,9 +60,7 @@
 
     <div class="stack">
       <form class="card" id="profileForm">
-        <h2 data-i18n="profile.title">You and your car</h2>
-        <label><span data-i18n="profile.plate">License plate</span>
-          <input name="plate" class="mono" autocomplete="off" placeholder="AB-123-CD" required maxlength="12"></label>
+        <h2 data-i18n="profile.title">About you</h2>
         <label><span data-i18n="profile.role">I am</span>
           <select name="role">
             <option value="student" data-i18n="role.student">Student</option>
@@ -96,16 +94,6 @@
   </div>
 
   <div class="card" id="quoteCard" hidden aria-live="polite"></div>
-
-  <div class="card">
-    <div class="row-between">
-      <h2 data-i18n="prices.title">Prices and demand by hour</h2>
-      <span class="muted" id="pricesDate"></span>
-    </div>
-    <p class="muted" data-i18n="prices.hint">Price per hour for a regular spot. Darker bars = busier hours. Tap a bar to pick that start time.</p>
-    <div class="bars" id="bars" role="group"></div>
-    <p class="bar-detail" id="barDetail" aria-live="polite"></p>
-  </div>
 </section>
 
 <!-- PAYMENT -->
@@ -169,6 +157,15 @@
       <div class="card"><h2 data-i18n="dash.arrivals">Arrivals vs booked time</h2><div id="arrivals"></div></div>
     </div>
   </div>
+  <div class="card">
+    <div class="row-between">
+      <h2 data-i18n="prices.title">Prices and demand by hour</h2>
+      <span class="muted" id="pricesDate"></span>
+    </div>
+    <p class="muted" data-i18n="prices.hint">Price per hour for a regular spot. Darker bars = busier hours. Tap a bar for details.</p>
+    <div class="bars" id="bars" role="group"></div>
+    <p class="bar-detail" id="barDetail" aria-live="polite"></p>
+  </div>
   <div class="card"><h2 data-i18n="dash.movements">Entries and exits</h2><div id="movements"></div></div>
 </section>
 
@@ -190,7 +187,7 @@
 <section data-view="staff" hidden>
   <h1 data-i18n="staff.title">Staff sign-in</h1>
   <form class="card narrow" id="staffForm">
-    <p class="muted" data-i18n="staff.hint">For parking staff only. Sign in to open the gate and the dashboard.</p>
+    <p class="muted" data-i18n="staff.hint">For parking staff only. Sign in to open the dashboard.</p>
     <label><span data-i18n="staff.password">Password</span>
       <input type="password" name="password" autocomplete="current-password" required></label>
     <p id="staffError" class="badge late" role="alert" hidden></p>
@@ -205,7 +202,7 @@
     <p>Last updated: 21 December 2026.</p>
     <h2>What we store</h2>
     <ul>
-      <li>Your <b>license plate</b>, your role (student, staff, guest, VIP) and whether you need accessible parking.</li>
+      <li>Your role (student, staff, guest, VIP) and whether you need accessible parking.</li>
       <li>Your <b>bookings</b>: spot, times, price, refunds and penalties.</li>
       <li><b>Entry and exit times</b> of cars at the gate.</li>
       <li>A random <b>browser key</b> that links bookings to this browser. We have no accounts, names, emails or phone numbers.</li>
@@ -231,7 +228,7 @@
     <p>ბოლო განახლება: 2026 წლის 21 დეკემბერი.</p>
     <h2>რას ვინახავთ</h2>
     <ul>
-      <li>თქვენს <b>სახელმწიფო ნომერს</b>, სტატუსს (სტუდენტი, თანამშრომელი, სტუმარი, VIP) და გჭირდებათ თუ არა შშმ პირთა ადგილი.</li>
+      <li>თქვენს სტატუსს (სტუდენტი, თანამშრომელი, სტუმარი, VIP) და გჭირდებათ თუ არა შშმ პირთა ადგილი.</li>
       <li>თქვენს <b>ჯავშნებს</b>: ადგილს, დროს, ფასს, დაბრუნებულ თანხასა და ჯარიმებს.</li>
       <li>ავტომობილის <b>შესვლისა და გასვლის დროს</b>.</li>
       <li>შემთხვევით <b>ბრაუზერის გასაღებს</b>, რომელიც ჯავშნებს ამ ბრაუზერს უკავშირებს. ანგარიშებს, სახელებს, ელფოსტასა და ტელეფონს არ ვაგროვებთ.</li>
@@ -262,7 +259,7 @@
     <table class="plain">
       <thead><tr><th>Data</th><th>Where</th><th>Kept for</th></tr></thead>
       <tbody>
-        <tr><td>License plate, role, disability permit</td><td>Server, with each booking</td><td>12 months</td></tr>
+        <tr><td>Role, disability permit</td><td>Server, with each booking</td><td>12 months</td></tr>
         <tr><td>Bookings, refunds, penalties</td><td>Server</td><td>12 months (accounting)</td></tr>
         <tr><td>Entry and exit times</td><td>Server</td><td>12 months</td></tr>
         <tr><td>Chat messages</td><td>Not stored</td><td>—</td></tr>
@@ -276,7 +273,7 @@
     <table class="plain">
       <thead><tr><th>მონაცემი</th><th>სად</th><th>ვადა</th></tr></thead>
       <tbody>
-        <tr><td>სახელმწიფო ნომერი, სტატუსი, შშმ ნებართვა</td><td>სერვერზე, ჯავშანთან ერთად</td><td>12 თვე</td></tr>
+        <tr><td>სტატუსი, შშმ ნებართვა</td><td>სერვერზე, ჯავშანთან ერთად</td><td>12 თვე</td></tr>
         <tr><td>ჯავშნები, დაბრუნებული თანხა, ჯარიმები</td><td>სერვერზე</td><td>12 თვე (ბუღალტერია)</td></tr>
         <tr><td>შესვლისა და გასვლის დრო</td><td>სერვერზე</td><td>12 თვე</td></tr>
         <tr><td>ჩატის შეტყობინებები</td><td>არ ინახება</td><td>—</td></tr>

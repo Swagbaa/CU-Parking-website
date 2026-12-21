@@ -17,8 +17,8 @@ the neural network (about 2 s). Delete `parking.db` to start fresh.
 
 ### Staff sign-in
 
-The gate and the dashboard are for parking staff only. Members of the public see
-Book, My bookings and Assistant; staff sign in from the *Staff sign-in* link in the footer.
+The dashboard (with the price and demand chart) is for parking staff only. Everyone can use
+Book, My bookings, Gate and Assistant; staff sign in from the *Staff sign-in* link in the footer.
 
 The password comes from the `STAFF_PASSWORD` environment variable. If it is not set, the first start
 generates a random one into `staff_password.txt` (not committed to git). After 5 wrong passwords from the
@@ -64,9 +64,9 @@ python3 -m unittest tests -v
 
 ## Demo script for the defense
 
-1. **Book**: enter a plate → *Best time & spot* (optimization) → read the cancellation/no-show terms → tick → *Pay* → choose TBC Bank, Bank of Georgia or Google Pay / Apple Pay (simulated) → QR.
+1. **Book**: choose who you are → *Best time & spot* (optimization) → read the cancellation/no-show terms → tick → *Pay* → choose TBC Bank, Bank of Georgia or Google Pay / Apple Pay (simulated) → QR.
 2. **Profile**: switch to *VIP guest* or tick *Disability parking permit* → more stalls unlock; C2–C4 (★) stay closed to everyone, they are kept for invited guests (knowledge base; proof chain at `/api/kb?role=vip&disabled=1`).
-3. **Price bars**: hover 17:00–19:00 → price, forecast, chance of a spot (ML + uncertainty).
+3. **Price bars** (Dashboard): hover 17:00–19:00 → price, forecast, chance of a spot (ML + uncertainty).
 4. **Dashboard** (staff sign-in, demo mode): *+1 h* a few times → reminder banner appears; past the grace period the booking turns into a no-show. No-show risk column (neural network).
-5. **Gate** (staff): type the booking code → *Enter with booking* → early/late vs booked time; *Take a ticket* → the nearest stall (BFS) and a ticket; type the ticket number or booking code → *Exit* → pay for the time stayed (bookings: refund for leaving early, normal price for extra time).
+5. **Gate**: type the booking code → *Enter with booking* → early/late vs booked time; *Take a ticket* → the nearest stall (BFS) and a ticket; type the ticket number or booking code → *Exit* → pay for the time stayed (bookings: refund for leaving early, normal price for extra time).
 6. **Assistant**: “ხვალ 17 საათზე 2 საათით დამიჯავშნე” → recommendation with a *book* button (NLP).

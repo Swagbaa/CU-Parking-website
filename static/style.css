@@ -178,7 +178,6 @@ input[type="file"] { padding: 8px; }
 .bars { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; align-items: end; height: 170px; margin-top: 12px; }
 .bar { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; font: inherit; color: var(--muted); min-width: 0; }
 .bar i { display: block; width: 100%; border-radius: 5px 5px 2px 2px; background: var(--primary); }
-.bar.sel i { background: var(--highlight); box-shadow: 0 0 0 2px var(--text); }
 .bar span { font-size: .8rem; font-weight: 600; height: 1.3em; }
 .bar-detail { min-height: 3em; margin: 12px 0 0; font-weight: 500; }
 

@@ -73,9 +73,6 @@ class AITests(unittest.TestCase):
         self.assertEqual(nlp.extract("17 საათზე 3 საათით")["time"], (17, 0))
         self.assertTrue(nlp.is_georgian("გამარჯობა"))
 
-    def test_plate_format(self):
-        self.assertEqual(server.get_plate("ab 123 cd"), "AB-123-CD")
-
     def test_pricing_peak_costs_more(self):
         day = server.now().replace(hour=0, minute=0) + timedelta(days=(7 - server.now().weekday()))  # next Monday
         night = pricing.price_for_interval(day.replace(hour=2), day.replace(hour=4))
@@ -125,6 +122,9 @@ class FlowTests(unittest.TestCase):
         with self.assertRaises(server.ApiError) as e:
             self.book("u3", "CC-333-CC", 3 * 24 * 60, spot)
         self.assertEqual(e.exception.code, "spot_taken")
+        with self.assertRaises(server.ApiError) as e:  # same browser, same time, another spot
+            self.book("u2", "", 3 * 24 * 60, self.free_regular_spot(3 * 24 * 60))
+        self.assertEqual(e.exception.code, "overlap")
         with self.assertRaises(server.ApiError) as e:
             self.book("u3", "CC-333-CC", 4 * 24 * 60, "B8")
         self.assertEqual(e.exception.code, "not_allowed")
@@ -234,6 +234,9 @@ class StaffLoginTests(unittest.TestCase):
         for method, path in server.STAFF_ONLY:
             self.assertEqual(self.call(method, path, {} if method == "POST" else None)[0], 401, path)
         self.assertEqual(self.call("GET", "/api/state")[0], 200)  # public pages stay public
+        status, ticket, _ = self.call("POST", "/api/gate/entry", {})  # the gate is a public kiosk
+        self.assertEqual(status, 200)
+        self.assertEqual(self.call("POST", "/api/gate/exit", {"token": ticket["ticket"]})[0], 200)
         self.assertFalse(self.call("GET", "/api/staff")[1]["staff"])
 
     def test_sign_in_and_out(self):

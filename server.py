@@ -114,11 +114,6 @@ def init_db():
             seed(con)
 
 
-def random_plate(rng):
-    L = "ABCDEFGHIJKLMNOPRSTUVWXZ"
-    return f"{rng.choice(L)}{rng.choice(L)}-{rng.randint(100, 999)}-{rng.choice(L)}{rng.choice(L)}"
-
-
 def seed(con):
     """Demo data relative to the current time so the lot looks alive on first start."""
     rng, t = random.Random(11), now()
@@ -136,7 +131,7 @@ def seed(con):
         price = pricing.price_for_interval(start, start + timedelta(minutes=dur), cat)
         con.execute("""INSERT INTO reservations(token, owner, plate, role, ev, disabled, spot, start_at, end_at, price,
                        status, created_at, refund) VALUES (?,?,?,?,0,0,?,?,?,?,?,?,?)""",
-                    (secrets.token_hex(3).upper(), "seed", random_plate(rng), "vip" if cat == "vip" else "student", spot,
+                    (secrets.token_hex(3).upper(), "seed", "", "vip" if cat == "vip" else "student", spot,
                      iso(start), iso(start + timedelta(minutes=dur)),
                      price, st, iso(start - timedelta(hours=rng.randint(2, 72))),
                      round(price * POLICY["no_show_refund"], 2) if st == "no_show" else 0))
@@ -156,8 +151,8 @@ def spot_states(con):
     hold = iso(t + timedelta(minutes=POLICY["hold_before_min"]))
     for r in con.execute("SELECT id, spot, start_at FROM reservations WHERE status='booked' AND start_at <= ?", (hold,)):
         states[r["spot"]] = {"status": "reserved", "reservation": r["id"], "start": r["start_at"]}
-    for s in con.execute("SELECT spot, plate, entry_at FROM sessions WHERE exit_at IS NULL"):
-        states[s["spot"]] = {"status": "occupied", "plate": s["plate"], "since": s["entry_at"]}
+    for s in con.execute("SELECT spot, entry_at FROM sessions WHERE exit_at IS NULL"):
+        states[s["spot"]] = {"status": "occupied", "since": s["entry_at"]}
     return states
 
 
@@ -195,16 +190,8 @@ def get_profile(body):
     return {"role": role, "disabled": flag(body.get("disabled"))}
 
 
-def get_plate(value):
-    s = re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
-    plate = f"{s[:2]}-{s[2:5]}-{s[5:]}" if re.fullmatch(r"[A-Z]{2}\d{3}[A-Z]{2}", s) else s  # 'ab 123 cd' → AB-123-CD
-    if not 4 <= len(plate) <= 12:
-        raise ApiError(400, "bad_plate")
-    return plate
-
-
 def busy_intervals(con, exclude_id=None):
-    rows = con.execute("SELECT id, spot, plate, start_at, end_at FROM reservations WHERE status IN ('booked','active')")
+    rows = con.execute("SELECT id, spot, owner, start_at, end_at FROM reservations WHERE status IN ('booked','active')")
     return [r for r in rows if r["id"] != exclude_id]
 
 
@@ -349,7 +336,6 @@ def row_out(r, t=None):
 def api_reserve(q, body, owner):
     """Create a reservation, or with dry_run return the quote shown before payment."""
     profile = get_profile(body)
-    plate = get_plate(body.get("plate"))
     spot = body.get("spot")
     if spot not in lot.SPOTS:
         raise ApiError(400, "bad_input", "spot")
@@ -369,10 +355,10 @@ def api_reserve(q, body, owner):
         busy = busy_intervals(con)
         if not spot_free_for(con, spot, start, end, busy):
             raise ApiError(409, "spot_taken")
-        if any(b["plate"] == plate and b["start_at"] < iso(end) and iso(start) < b["end_at"] for b in busy):
-            raise ApiError(409, "plate_overlap")
+        if any(b["owner"] == owner and b["start_at"] < iso(end) and iso(start) < b["end_at"] for b in busy):
+            raise ApiError(409, "overlap")  # one booking at a time per browser
         price = pricing.price_for_interval(start, end, cat, live(con))
-        quote = {"spot": spot, "category": cat, "plate": plate, "start_at": iso(start), "end_at": iso(end),
+        quote = {"spot": spot, "category": cat, "start_at": iso(start), "end_at": iso(end),
                  "price": price, **policy_terms(start, price)}
         if body.get("dry_run"):
             return quote
@@ -380,8 +366,8 @@ def api_reserve(q, body, owner):
         while con.execute("SELECT 1 FROM reservations WHERE token=?", (token,)).fetchone():
             token = secrets.token_hex(3).upper()
         cur = con.execute("""INSERT INTO reservations(token, owner, plate, role, ev, disabled, spot, start_at, end_at,
-                             price, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,'booked',?)""",
-                          (token, owner, plate, profile["role"], 0, profile["disabled"], spot,  # ev column kept for old databases
+                             price, status, created_at) VALUES (?,?,'',?,?,?,?,?,?,?,'booked',?)""",
+                          (token, owner, profile["role"], 0, profile["disabled"], spot,  # ev column kept for old databases
                            iso(start), iso(end), price, iso(t)))
         return row_out(con.execute("SELECT * FROM reservations WHERE id=?", (cur.lastrowid,)).fetchone())
 
@@ -425,7 +411,6 @@ def api_entry(q, body, owner):
         r = find_booking(con, token) if token else None
         if r and r["status"] == "active":
             raise ApiError(409, "already_inside")
-        plate = r["plate"] if r else ""
         t, states = now(), spot_states(con)
         if r:
             spot, path, moved = r["spot"], None, False
@@ -439,10 +424,10 @@ def api_entry(q, body, owner):
             diff = round((t - parse_dt(r["start_at"])).total_seconds() / 60)
             con.execute("UPDATE reservations SET status='active', arrival_at=?, arrival_diff=?, spot=? WHERE id=?",
                         (iso(t), diff, spot, r["id"]))
-            con.execute("INSERT INTO sessions(plate, spot, reservation_id, entry_at, method) VALUES (?,?,?,?,?)",
-                        (plate, spot, r["id"], iso(t), method))
+            con.execute("INSERT INTO sessions(plate, spot, reservation_id, entry_at, method) VALUES ('',?,?,?,?)",
+                        (spot, r["id"], iso(t), method))
             verdict = "early" if diff < -5 else "late" if diff > 5 else "on_time"
-            return {"kind": "reservation", "plate": plate, "spot": spot, "path": path, "moved": moved,
+            return {"kind": "reservation", "spot": spot, "path": path, "moved": moved,
                     "reserved_start": r["start_at"], "arrival": iso(t), "diff_min": diff, "verdict": verdict}
         spot, path = nearest_free(states, knowledge.allowed_categories({"role": "guest"}))
         if not spot:
@@ -450,7 +435,7 @@ def api_entry(q, body, owner):
         ticket = new_ticket(con)
         con.execute("INSERT INTO sessions(plate, spot, entry_at, method, ticket) VALUES ('',?,?,'ticket',?)",
                     (spot, iso(t), ticket))
-        return {"kind": "walk_in", "plate": plate, "spot": spot, "path": path, "arrival": iso(t), "ticket": ticket,
+        return {"kind": "walk_in", "spot": spot, "path": path, "arrival": iso(t), "ticket": ticket,
                 "rate_now": pricing.hourly_rate(t, "regular", live(con))}
 
 
@@ -475,7 +460,6 @@ def api_exit(q, body, owner):
                             (find_booking(con, token)["id"],)).fetchone()
         if not s:
             raise ApiError(404, "not_inside")
-        plate = s["plate"]
         t, entry, lv = now(), parse_dt(s["entry_at"]), live(con)
         cat = lot.SPOTS[s["spot"]]["category"]
         early = overstay = refund = 0.0
@@ -495,7 +479,7 @@ def api_exit(q, body, owner):
         else:
             fee = pricing.price_for_interval(entry, t, cat, lv)
         con.execute("UPDATE sessions SET exit_at=?, fee=? WHERE id=?", (iso(t), fee, s["id"]))
-        return {"plate": plate, "spot": s["spot"], "entry": s["entry_at"], "exit": iso(t),
+        return {"spot": s["spot"], "entry": s["entry_at"], "exit": iso(t),
                 "minutes": round((t - entry).total_seconds() / 60), "fee": fee, "prepaid": bool(s["reservation_id"]),
                 "early_fee": round(early, 2), "overstay_fee": round(overstay, 2),
                 "refund": refund, "unused_min": unused_min, "ticket": s["ticket"]}
@@ -511,18 +495,19 @@ def api_dashboard(q, body, owner):
         states = spot_states(con)
         upcoming = []
         for r in con.execute("SELECT * FROM reservations WHERE status='booked' ORDER BY start_at LIMIT 30"):
-            past = con.execute("SELECT COUNT(*) n, SUM(status='no_show') ns FROM reservations WHERE plate=? AND id<>? "
-                               "AND status IN ('completed','no_show')", (r["plate"], r["id"])).fetchone()
+            past = con.execute("SELECT COUNT(*) n, SUM(status='no_show') ns FROM reservations WHERE owner=? AND id<>? "
+                               "AND status IN ('completed','no_show')", (r["owner"], r["id"])).fetchone()
             start, end = parse_dt(r["start_at"]), parse_dt(r["end_at"])
             risk = neural.no_show_risk((start - parse_dt(r["created_at"])).total_seconds() / 3600, start.hour,
                                        start.weekday() >= 5, (past["ns"] or 0) / past["n"] if past["n"] else 0.0,
                                        (end - start).total_seconds() / 3600)
             upcoming.append({**row_out(r, t), "no_show_risk": round(risk, 3)})
-        movements = [dict(m) for m in con.execute("SELECT * FROM sessions ORDER BY id DESC LIMIT 15")]
+        movements = [dict(m) for m in con.execute("SELECT s.*, COALESCE(s.ticket, r.token) code FROM sessions s "
+                                                  "LEFT JOIN reservations r ON r.id = s.reservation_id ORDER BY s.id DESC LIMIT 15")]
         res = con.execute("SELECT COALESCE(SUM(price - refund + penalty),0) v, SUM(status='no_show') ns, "
                           "SUM(status='cancelled') c FROM reservations WHERE substr(start_at,1,10)=?", (today,)).fetchone()
         fees = con.execute("SELECT COALESCE(SUM(fee),0) v FROM sessions WHERE substr(exit_at,1,10)=?", (today,)).fetchone()
-        arrivals = [dict(a) for a in con.execute("SELECT spot, plate, start_at, arrival_at, arrival_diff FROM reservations "
+        arrivals = [dict(a) for a in con.execute("SELECT spot, token, start_at, arrival_at, arrival_diff FROM reservations "
                                                  "WHERE arrival_at IS NOT NULL ORDER BY arrival_at DESC LIMIT 10")]
     mean, std = ml.forecast(t.weekday(), t.hour)
     return {"now": iso(t), "clock_offset": CLOCK["offset"], "demo": DEMO, "counts": counts(states),
@@ -574,9 +559,8 @@ ROUTES = {
     ("POST", "/api/clock"): api_clock, ("POST", "/api/chat"): api_chat,
 }
 CANCEL = re.compile(r"^/api/reservations/(\d+)/cancel$")
-# operator-only: they show plates and move cars in and out
-STAFF_ONLY = {("GET", "/api/dashboard"), ("POST", "/api/gate/entry"), ("POST", "/api/gate/exit"),
-              ("POST", "/api/clock")}
+# operator-only: bookings, revenue and the demo clock. The gate is a public kiosk.
+STAFF_ONLY = {("GET", "/api/dashboard"), ("POST", "/api/clock")}
 
 
 class Handler(BaseHTTPRequestHandler):

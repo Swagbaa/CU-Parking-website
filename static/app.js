@@ -11,8 +11,8 @@ const S = {
   lang: store.get("lang", (navigator.language || "").startsWith("ka") ? "ka" : "en"),
   theme: store.get("theme", matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
   owner: store.get("owner", null),
-  profile: store.get("profile", { plate: "", role: "student", disabled: false }),
-  staff: false, afterLogin: null, allowed: ["regular"], pick: null, path: [], lot: null, hours: [], hour: null, prefill: null, gateMethod: "manual",
+  profile: store.get("profile", { role: "student", disabled: false }),
+  staff: false, afterLogin: null, allowed: ["regular"], pick: null, path: [], lot: null, hours: [], prefill: null, gateMethod: "manual",
 };
 if (!S.owner) { S.owner = randomKey(); store.set("owner", S.owner); }
 
@@ -114,7 +114,7 @@ $("#menuBtn").onclick = () => {
 
 // ---------- map ----------
 const CAT_MARK = { vip: "VIP", disabled: "♿", special: "★" };
-function renderMap(el, data, { onPick, allowed, plates, pick, path = [] } = {}) {
+function renderMap(el, data, { onPick, allowed, pick, path = [] } = {}) {
   const byCell = Object.fromEntries(data.spots.map(s => [`${s.row},${s.col}`, s]));
   const onPath = new Set(path.map(([r, c]) => `${r},${c}`));
   el.innerHTML = "";
@@ -127,7 +127,7 @@ function renderMap(el, data, { onPick, allowed, plates, pick, path = [] } = {}) 
       const blocked = allowed && !allowed.includes(s.category);
       node.className = `spot ${s.status}${blocked ? " blocked" : ""}${pick === s.id ? " pick" : ""}`;
       node.innerHTML = `${esc(s.id)}${CAT_MARK[s.category] ? `<small>${CAT_MARK[s.category]}</small>` : ""}`;
-      const label = `${s.id}, ${t("cat." + s.category)}, ${t("st." + s.status)}${plates && s.plate ? ", " + s.plate : ""}`;
+      const label = `${s.id}, ${t("cat." + s.category)}, ${t("st." + s.status)}`;
       node.title = label;
       if (onPick) {
         node.type = "button";
@@ -149,23 +149,21 @@ function renderMap(el, data, { onPick, allowed, plates, pick, path = [] } = {}) 
 // ---------- book view ----------
 const pf = $("#profileForm"), bf = $("#bookForm");
 function profileBody() {
-  return { plate: pf.plate.value.trim(), role: pf.role.value, disabled: pf.disabled.checked };
+  return { role: pf.role.value, disabled: pf.disabled.checked };
 }
 function fillProfile() {
-  pf.plate.value = S.profile.plate || "";
   pf.role.value = S.profile.role || "student";
   pf.disabled.checked = !!S.profile.disabled;
 }
 pf.addEventListener("submit", e => e.preventDefault());
 pf.addEventListener("input", () => { S.profile = profileBody(); store.set("profile", S.profile); });
-pf.addEventListener("change", async e => {
-  if (e.target.name === "plate") return quote();
+pf.addEventListener("change", async () => {
   await loadKb();
   renderBookMap();
   quote();
 });
 bf.addEventListener("submit", e => e.preventDefault());
-bf.addEventListener("change", e => { if (e.target.name === "date") loadPrices(); quote(); });
+bf.addEventListener("change", () => quote());
 
 function bookValues() {
   return { start: `${bf.date.value}T${bf.time.value}`, duration: Number(bf.duration.value) };
@@ -204,19 +202,19 @@ async function loadLot() {
   renderBookMap();
 }
 
-async function loadPrices() {
-  const r = await api("/api/pricing?date=" + bf.date.value);
+async function loadPrices(date) {
+  const r = await api("/api/pricing?date=" + date);
   S.hours = r.hours;
   const max = Math.max(...r.hours.map(h => h.rate));
   $("#pricesDate").textContent = fmtDate(r.date);
   $("#bars").setAttribute("aria-label", t("prices.title"));
   $("#bars").innerHTML = r.hours.map(h => `
-    <button type="button" class="bar${S.hour === h.hour ? " sel" : ""}" data-h="${h.hour}" aria-label="${esc(barText(h))}">
+    <button type="button" class="bar" data-h="${h.hour}" aria-label="${esc(barText(h))}">
       <i style="height:${Math.round(6 + 130 * h.rate / max)}px;opacity:${(0.3 + 0.7 * h.occupancy).toFixed(2)}"></i>
       <span>${h.hour % 3 === 0 ? h.hour : ""}</span>
     </button>`).join("");
   const peak = r.hours.reduce((a, b) => (b.rate > a.rate ? b : a));
-  $("#barDetail").textContent = barText(S.hours[S.hour ?? peak.hour]);
+  $("#barDetail").textContent = barText(peak);
 }
 function barText(h) {
   return t("bar.detail", { h: pad(h.hour), rate: money(h.rate), band: t("band." + h.band),
@@ -224,14 +222,7 @@ function barText(h) {
 }
 $("#bars").addEventListener("pointerover", e => { const b = e.target.closest(".bar"); if (b) $("#barDetail").textContent = barText(S.hours[b.dataset.h]); });
 $("#bars").addEventListener("focusin", e => { const b = e.target.closest(".bar"); if (b) $("#barDetail").textContent = barText(S.hours[b.dataset.h]); });
-$("#bars").addEventListener("click", e => {
-  const b = e.target.closest(".bar");
-  if (!b) return;
-  S.hour = Number(b.dataset.h);
-  bf.time.value = `${pad(S.hour)}:00`;
-  $$(".bar").forEach(x => x.classList.toggle("sel", x === b));
-  quote();
-});
+$("#bars").addEventListener("click", e => { const b = e.target.closest(".bar"); if (b) $("#barDetail").textContent = barText(S.hours[b.dataset.h]); });
 
 $("#recBtn").onclick = async () => {
   try {
@@ -264,16 +255,12 @@ async function quote() {
   if (!S.pick) return;
   card.hidden = false;
   const p = profileBody();
-  if (!p.plate) {
-    card.innerHTML = `<p class="terms"><span class="badge late">${esc(t("err.bad_plate"))}</span></p>`;
-    return;
-  }
   try {
     const q = await api("/api/reservations", { method: "POST", body: { ...p, ...bookValues(), spot: S.pick, dry_run: true } });
     card.innerHTML = `
       <div class="row-between"><h2>${esc(t("quote.title"))}</h2><span class="sim">${esc(t("quote.sim"))}</span></div>
       <p class="big">${esc(t("quote.spot", { spot: q.spot, cat: t("cat." + q.category) }))}</p>
-      <p>${esc(t("quote.time", { date: fmtDate(q.start_at), start: hm(q.start_at), end: hm(q.end_at) }))} · <span class="plate">${esc(q.plate)}</span></p>
+      <p>${esc(t("quote.time", { date: fmtDate(q.start_at), start: hm(q.start_at), end: hm(q.end_at) }))}</p>
       <div class="price">${money(q.price)} ₾</div>
       <ul class="terms">
         <li>${esc(t("quote.freeCancel", { time: fmtDT(q.free_cancel_until) }))}</li>
@@ -304,7 +291,7 @@ function loadPay() {
   if (!q) return location.replace("#/");
   card.innerHTML = `
     <div class="row-between"><p class="big">${esc(t("quote.spot", { spot: q.spot, cat: t("cat." + q.category) }))}</p><span class="sim">${esc(t("quote.sim"))}</span></div>
-    <p>${esc(t("quote.time", { date: fmtDate(q.start_at), start: hm(q.start_at), end: hm(q.end_at) }))} · <span class="plate">${esc(q.plate)}</span></p>
+    <p>${esc(t("quote.time", { date: fmtDate(q.start_at), start: hm(q.start_at), end: hm(q.end_at) }))}</p>
     <div class="price">${money(q.price)} ₾</div>
     <fieldset class="methods">
       <legend>${esc(t("pay.choose"))}</legend>
@@ -363,7 +350,7 @@ async function loadBook() {
     S.pick = S.prefill.spot;
     S.prefill = null;
   }
-  await Promise.all([loadKb(), loadLot(), loadPrices()]);
+  await Promise.all([loadKb(), loadLot()]);
   if (S.pick) quote();
 }
 
@@ -397,7 +384,7 @@ function myCard(r, now) {
   return `<article class="card">
     <div class="row-between"><h2>${esc(r.spot)} · ${esc(fmtDate(r.start_at))}, ${hm(r.start_at)}–${hm(r.end_at)}</h2>
       <span class="badge ${r.status}">${esc(t("status." + r.status))}</span></div>
-    <p><span class="plate">${esc(r.plate)}</span> · <span class="token">${esc(r.token)}</span> · <b>${money(r.price)} ₾</b></p>
+    <p><span class="token">${esc(r.token)}</span> · <b>${money(r.price)} ₾</b></p>
     ${extra}</article>`;
 }
 function arrivalText(diff, start, arrival) {
@@ -479,7 +466,7 @@ gf.addEventListener("submit", async e => {
            </div>`
         : `<p class="big">${esc(t("gate.res", { spot: r.spot }))}</p>
            <p><span class="badge ${r.verdict === "late" ? "late" : "booked"}">${esc(arrivalText(r.diff_min, r.reserved_start, r.arrival))}</span></p>
-           ${r.moved ? `<p>${esc(t("gate.moved"))}</p>` : ""}<p class="plate">${esc(r.plate)}</p>`);
+           ${r.moved ? `<p>${esc(t("gate.moved"))}</p>` : ""}`);
     } else {
       S.gatePick = null;
       S.gatePath = [];
@@ -541,17 +528,18 @@ async function loadDash() {
   $("#kpis").innerHTML = kpi(d.counts.free, "kpi.free") + kpi(d.counts.occupied, "kpi.occupied") + kpi(d.counts.reserved, "kpi.reserved")
     + kpi(money(d.revenue_today), "kpi.revenue") + kpi(d.no_shows_today, "kpi.noshows") + kpi(d.expected_no_shows.toFixed(1), "kpi.expected")
     + kpi(`${Math.round(f.mean * 100)}% / ${Math.round(f.live * 100)}%`, "kpi.forecast");
-  renderMap($("#dashMap"), d, { plates: true });
-  $("#upcoming").innerHTML = table(["th.spot", "th.plate", "th.start", "th.risk"], d.upcoming.map(u => [
-    esc(u.spot), `<span class="plate">${esc(u.plate)}</span>`, dm(u.start_at),
+  renderMap($("#dashMap"), d);
+  loadPrices(d.now.slice(0, 10));
+  $("#upcoming").innerHTML = table(["th.spot", "th.code", "th.start", "th.risk"], d.upcoming.map(u => [
+    esc(u.spot), `<span class="mono">${esc(u.token)}</span>`, dm(u.start_at),
     `<span class="risk${u.no_show_risk > 0.4 ? " hi" : ""}"><i style="width:${Math.round(u.no_show_risk * 60)}px"></i>${Math.round(u.no_show_risk * 100)}%</span>`,
   ]));
-  $("#arrivals").innerHTML = table(["th.spot", "th.plate", "th.booked", "th.diff"], d.arrivals.map(a => [
-    esc(a.spot), `<span class="plate">${esc(a.plate)}</span>`, dm(a.start_at),
+  $("#arrivals").innerHTML = table(["th.spot", "th.code", "th.booked", "th.diff"], d.arrivals.map(a => [
+    esc(a.spot), `<span class="mono">${esc(a.token)}</span>`, dm(a.start_at),
     `<span class="badge ${a.arrival_diff > 5 ? "late" : "booked"}">${esc(arrivalText(a.arrival_diff, a.start_at, a.arrival_at))}</span>`,
   ]));
-  $("#movements").innerHTML = table(["th.plate", "th.spot", "th.in", "th.out", "th.fee"], d.movements.map(m => [
-    `<span class="plate">${esc(m.plate)}</span>`, esc(m.spot), dm(m.entry_at), dm(m.exit_at), m.exit_at ? money(m.fee) + " ₾" : "—",
+  $("#movements").innerHTML = table(["th.code", "th.spot", "th.in", "th.out", "th.fee"], d.movements.map(m => [
+    `<span class="mono">${esc(m.code || "—")}</span>`, esc(m.spot), dm(m.entry_at), dm(m.exit_at), m.exit_at ? money(m.fee) + " ₾" : "—",
   ]));
 }
 $$("[data-clock]").forEach(b => {
@@ -634,7 +622,7 @@ $("#logoutBtn").onclick = async () => {
 // ---------- router ----------
 const VIEWS = { "": "book", pay: "pay", my: "my", gate: "gate", dashboard: "dashboard", assistant: "assistant", staff: "staff", privacy: "privacy", data: "data" };
 const LOADERS = { book: loadBook, pay: loadPay, my: loadMy, gate: loadGate, dashboard: loadDash, assistant: loadChat, staff: loadStaff };
-const STAFF_VIEWS = new Set(["gate", "dashboard"]);
+const STAFF_VIEWS = new Set(["dashboard"]);
 let currentView = null;
 function route() {
   const [path, query] = location.hash.replace(/^#\/?/, "").split("?");

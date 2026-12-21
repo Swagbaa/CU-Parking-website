@@ -3,13 +3,13 @@
 Every algorithm is written by hand in Python's standard library (no ML packages), so each one can be
 opened, read and explained at the defense. Users are told the site uses AI in the footer of every page
 and in the privacy policy (“Use of artificial intelligence”), in Georgian and English.
-Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see README).
+Dashboard demos (including the price and demand chart) need the staff sign-in (footer → *Staff sign-in*, see README).
 
 | # | Direction | Algorithm | Code | Seen in the app |
 |---|-----------|-----------|------|-----------------|
 | 1 | Search | Breadth-first search on the lot grid | [ai/search.py](ai/search.py) | Book → **Nearest free now**; Gate → walk-in gets a spot |
 | 2 | Knowledge | Facts + Horn rules, forward chaining with proofs | [ai/knowledge.py](ai/knowledge.py) | Book → profile card: “You may park in …”; VIP/accessible stalls unlock on the map; invited-guest stalls never do |
-| 3 | Uncertainty | Beta-Binomial probability of a free spot | [ai/uncertainty.py](ai/uncertainty.py) | Book → price bars, “chance of a spot without booking” |
+| 3 | Uncertainty | Beta-Binomial probability of a free spot | [ai/uncertainty.py](ai/uncertainty.py) | Dashboard → price bars, “chance of a spot without booking” |
 | 4 | Optimization | Hill climbing with random restarts | [ai/optimization.py](ai/optimization.py) | Book → **Best time & spot**; Assistant booking answers |
 | 5 | Machine learning | k-nearest-neighbours regression | [ai/ml.py](ai/ml.py) | Dynamic prices; Dashboard → forecast vs live |
 | 6 | Neural networks | Multilayer perceptron + backpropagation | [ai/neural.py](ai/neural.py) | Dashboard → no-show risk |
@@ -49,7 +49,7 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
   Binomial, so overall it is Beta-Binomial. P(at least one free) = 1 − P(all n taken). Booked stalls for
   that hour are removed from n.
 - **Code:** [ai/uncertainty.py:28](ai/uncertainty.py:28); used in `hour_table()` [server.py:249](server.py:249).
-- **Demo:** Book → hover the price bars: “… · 78 % chance of a spot without booking”. The assistant warns
+- **Demo:** Dashboard → hover the price bars: “… · 78 % chance of a spot without booking”. The assistant warns
   “Book now” when the chance is under 70 %.
 
 ## 4. Optimization — best time and spot to book
@@ -72,14 +72,14 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
   costs between 1 ₾/h (base) and 4 ₾/h (busiest peak hour). For the current hour
   it is blended with live occupancy (real-time supply). Category: VIP ×2 (2–8 ₾/h), accessible ×0.5; invited-guest stalls are never priced or sold.
 - **Code:** [ai/ml.py:36](ai/ml.py:36) (`KNNRegressor`), [pricing.py:21](pricing.py:21) (`demand_multiplier`).
-- **Demo:** Book → price bars (height = price, colour strength = forecast demand). Dashboard → *Forecast vs live*.
+- **Demo:** Dashboard → price bars (height = price, colour strength = forecast demand). Dashboard → *Forecast vs live*.
 - **Honest limit:** the history is synthetic; the code comment says how to switch to real counts.
 
 ## 6. Neural networks — no-show prediction
 
 - **Why:** staff want to know which bookings are likely to be no-shows, to expect free stalls.
 - **How:** a 6 → 8 (tanh) → 1 (sigmoid) perceptron, written from scratch. Inputs: booking lead time,
-  start hour (sin/cos), weekend, the plate's past no-show rate, duration. Trained with backpropagation
+  start hour (sin/cos), weekend, this browser's past no-show rate, duration. Trained with backpropagation
   and SGD on binary cross-entropy; 80/20 train/test split. Test log-loss beats the “always average”
   baseline (see `nn_metrics` in `GET /api/dashboard`). Weights are cached in `ai/neural_weights.json`.
 - **Code:** [ai/neural.py:45](ai/neural.py:45) (`MLP`), [ai/neural.py:60](ai/neural.py:60) (`train`), used in

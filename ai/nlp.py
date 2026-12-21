@@ -182,8 +182,8 @@ def respond(text, svc, profile):
             reply += (f" {names[cat]} ადგილი თქვენთვის არ არის ხელმისაწვდომი." if ka else
                       f" {names[cat]} spots are not available to you.")
     elif intent == "privacy":
-        reply = ("ვინახავთ მხოლოდ სახელმწიფო ნომერს და ჯავშნის მონაცემებს. AI გამოიყენება ფასებისთვის, რეკომენდაციებისთვის და ამ ჩატისთვის."
-                 if ka else "We store only your plate and booking details. AI is used for prices, recommendations and this chat.")
+        reply = ("ვინახავთ მხოლოდ ჯავშნის მონაცემებს. AI გამოიყენება ფასებისთვის, რეკომენდაციებისთვის და ამ ჩატისთვის."
+                 if ka else "We store only your booking details. AI is used for prices, recommendations and this chat.")
         action = {"type": "link", "href": "#/privacy"}
     else:
         reply = ("ვერ გავიგე. სცადეთ: „რა ღირს 17 საათზე?“, „რამდენი ადგილია თავისუფალი?“ ან „როგორ გავაუქმო?“" if ka else
