@@ -119,11 +119,11 @@ def seed(con):
     """Demo data relative to the current time so the lot looks alive on first start."""
     rng, t = random.Random(11), now()
     regular = [s for s, v in lot.SPOTS.items() if v["category"] == "regular"]
-    for spot in rng.sample(regular, 7):
+    for spot in rng.sample(regular, 16):  # about half the lot taken
         con.execute("INSERT INTO sessions(plate, spot, entry_at, method) VALUES (?,?,?,'manual')",
                     (random_plate(rng), spot, iso(t - timedelta(minutes=rng.randint(20, 240)))))
     free = [s for s in regular if not con.execute("SELECT 1 FROM sessions WHERE spot=?", (s,)).fetchone()]
-    plans = [(free[0], 40, 120), (free[1], -5, 90), (free[2], 180, 120), ("B3", 24 * 60 + 60, 180),
+    plans = [(free[0], 40, 120), (free[1], -5, 90), (free[2], 180, 120), ("B8", 24 * 60 + 60, 180),
              ("C2", -2 * 24 * 60, 120, "completed"), ("C3", -24 * 60, 60, "no_show")]
     for spot, start_in, dur, *status in plans:
         start = ceil15(t) + timedelta(minutes=start_in)

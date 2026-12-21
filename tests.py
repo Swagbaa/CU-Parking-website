@@ -26,7 +26,10 @@ class AITests(unittest.TestCase):
         self.assertEqual(spot_dist[lot.BY_CELL[found]], spot_dist[target])
         self.assertEqual(path[0], lot.ENTRANCE)
         self.assertEqual(path[-1], found)
-        self.assertEqual(len(lot.SPOTS), 18)
+        self.assertEqual(len(lot.SPOTS), 39)
+        zones = {z: sum(sid.startswith(z) for sid in lot.SPOTS) for z in "ABCD"}
+        self.assertEqual(zones, {"A": 15, "B": 9, "C": 10, "D": 5})
+        self.assertTrue(set(lot.SPECIAL) <= set(lot.SPOTS))
 
     def test_knowledge_base(self):
         self.assertEqual(knowledge.allowed_categories({"role": "student"}), {"regular"})
@@ -119,7 +122,7 @@ class FlowTests(unittest.TestCase):
             self.book("u3", "CC-333-CC", 3 * 24 * 60, spot)
         self.assertEqual(e.exception.code, "spot_taken")
         with self.assertRaises(server.ApiError) as e:
-            self.book("u3", "CC-333-CC", 4 * 24 * 60, "B3")
+            self.book("u3", "CC-333-CC", 4 * 24 * 60, "B8")
         self.assertEqual(e.exception.code, "not_allowed")
 
     def test_no_show_after_grace(self):

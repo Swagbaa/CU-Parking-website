@@ -1,29 +1,23 @@
 """Parking lot layout, traced from the 20 m × 50 m site plan.
 
 Grid: '.' driving aisle, 'S' parking stall, 'E' entrance (also the exit), '#' no access.
-Columns: left stalls (~5 m deep) | two-lane aisle (~9 m) | right stalls / entrance bay.
-Rows are ~3.8 m each, 13 rows ≈ 50 m. Stalls are the spaces between painted lines:
-top-left 6, top-right 4, bottom-left 4, bottom-right 4 = 18 stalls.
+Columns: left stalls | two-lane aisle | right stalls / entrance bay. One row = one stall width.
+Stalls: top-left 15, top-right 9, bottom-left 10, bottom-right 5 = 39.
 """
 
 LAYOUT = (
-    "S..S",
-    "S..S",
-    "S..S",
-    "S..S",
-    "S..#",
-    "S..#",
+    *["S..S"] * 9,   # top: left and right stalls
+    *["S..#"] * 6,   # top: left stalls only (right side is the notch)
     "#..#",
-    "#..E",
+    "#..E",          # entrance bay on the right
     "#..#",
-    "S..S",
-    "S..S",
-    "S..S",
-    "S..S",
+    *["S..S"] * 5,   # bottom: left and right stalls, right ones next to the entrance
+    *["S..#"] * 5,   # bottom: left stalls only
 )
-ENTRANCE = (7, 3)
+ENTRANCE = (16, 3)
+TOP_ROWS = 15  # rows above the entrance section belong to zones A/B
 SIZE_M = (20, 50)
-SPECIAL = {"C1": "disabled", "D1": "disabled", "B3": "vip", "B4": "vip", "C4": "ev", "D4": "ev"}
+SPECIAL = {"C1": "disabled", "D1": "disabled", "B8": "vip", "B9": "vip", "C10": "ev", "D5": "ev"}
 
 SPOTS, BY_CELL = {}, {}
 _count = {}
@@ -31,7 +25,7 @@ for _r, _row in enumerate(LAYOUT):
     for _c, _ch in enumerate(_row):
         if _ch == "S":
             # A = top-left, B = top-right, C = bottom-left, D = bottom-right
-            _zone = "AB"[_c > 0] if _r < 6 else "CD"[_c > 0]
+            _zone = "AB"[_c > 0] if _r < TOP_ROWS else "CD"[_c > 0]
             _count[_zone] = _count.get(_zone, 0) + 1
             _sid = f"{_zone}{_count[_zone]}"
             SPOTS[_sid] = {"id": _sid, "row": _r, "col": _c, "category": SPECIAL.get(_sid, "regular")}
