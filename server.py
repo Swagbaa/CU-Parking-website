@@ -24,7 +24,7 @@ from urllib.parse import parse_qs, urlparse
 
 import lot
 import pricing
-from ai import knowledge, ml, neural, nlp, ocr, optimization, search, uncertainty
+from ai import knowledge, ml, neural, nlp, optimization, search, uncertainty
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
@@ -36,7 +36,7 @@ DEMO = "--demo" in sys.argv or os.environ.get("PARKING_DEMO") == "1"  # enables 
 CLOCK = {"offset": 0}  # demo clock, minutes ahead of real time
 WALK_COST = 0.05       # GEL per grid step from the entrance
 SHIFT_COST = 0.75      # GEL per hour away from the preferred start
-MAX_BODY = 10 * 1024 * 1024
+MAX_BODY = 64 * 1024  # JSON only
 STAFF_SESSION_S = 12 * 3600
 LOGIN_WINDOW_S, LOGIN_MAX_FAILS = 15 * 60, 5
 STAFF_SESSIONS = {}   # session token -> expiry (unix time); staff sign in again after a restart
@@ -108,6 +108,8 @@ def init_db():
         """)
         if "ticket" not in {c["name"] for c in con.execute("PRAGMA table_info(sessions)")}:  # older databases
             con.execute("ALTER TABLE sessions ADD COLUMN ticket TEXT")
+        for s in con.execute("SELECT id FROM sessions WHERE exit_at IS NULL AND reservation_id IS NULL AND ticket IS NULL").fetchall():
+            con.execute("UPDATE sessions SET ticket=? WHERE id=?", (new_ticket(con), s["id"]))  # cars from before tickets
         if not con.execute("SELECT 1 FROM sessions LIMIT 1").fetchone():
             seed(con)
 
@@ -122,8 +124,8 @@ def seed(con):
     rng, t = random.Random(11), now()
     regular = [s for s, v in lot.SPOTS.items() if v["category"] == "regular"]
     for spot in rng.sample(regular, 16):  # about half the lot taken
-        con.execute("INSERT INTO sessions(plate, spot, entry_at, method) VALUES (?,?,?,'manual')",
-                    (random_plate(rng), spot, iso(t - timedelta(minutes=rng.randint(20, 240)))))
+        con.execute("INSERT INTO sessions(plate, spot, entry_at, method, ticket) VALUES ('',?,?,'ticket',?)",
+                    (spot, iso(t - timedelta(minutes=rng.randint(20, 240))), new_ticket(con)))
     free = [s for s in regular if not con.execute("SELECT 1 FROM sessions WHERE spot=?", (s,)).fetchone()]
     plans = [(free[0], 40, 120), (free[1], -5, 90), (free[2], 180, 120), ("B8", 24 * 60 + 60, 180),
              ("C5", -2 * 24 * 60, 120, "completed"), ("C6", -24 * 60, 60, "no_show")]
@@ -194,7 +196,8 @@ def get_profile(body):
 
 
 def get_plate(value):
-    plate = ocr.normalize(str(value or ""))
+    s = re.sub(r"[^A-Z0-9]", "", str(value or "").upper())
+    plate = f"{s[:2]}-{s[2:5]}-{s[5:]}" if re.fullmatch(r"[A-Z]{2}\d{3}[A-Z]{2}", s) else s  # 'ab 123 cd' → AB-123-CD
     if not 4 <= len(plate) <= 12:
         raise ApiError(400, "bad_plate")
     return plate
@@ -406,27 +409,23 @@ def api_cancel(q, body, owner, rid):
 
 # ---------- API: gate (entry / exit) ----------
 
-def find_booking(con, body):
-    token = str(body.get("token") or "").strip().upper()
-    if token:
-        r = con.execute("SELECT * FROM reservations WHERE token=? AND status IN ('booked','active')", (token,)).fetchone()
-        if not r:
-            raise ApiError(404, "token_unknown")
-        return r["plate"], r
-    plate = get_plate(body.get("plate"))
-    hold = iso(now() + timedelta(minutes=POLICY["hold_before_min"]))
-    r = con.execute("SELECT * FROM reservations WHERE plate=? AND status='booked' AND start_at <= ? ORDER BY start_at LIMIT 1",
-                    (plate, hold)).fetchone()
-    return plate, r
+def find_booking(con, token):
+    r = con.execute("SELECT * FROM reservations WHERE token=? AND status IN ('booked','active')", (token,)).fetchone()
+    if not r:
+        raise ApiError(404, "token_unknown")
+    return r
 
 
 def api_entry(q, body, owner):
-    method = body.get("method") if body.get("method") in ("manual", "photo", "qr") else "manual"
+    """With a booking code (typed or from the QR): check in that booking. Without one: print a ticket."""
+    method = "qr" if body.get("method") == "qr" else "manual"
+    token = str(body.get("token") or "").strip().upper()
     with LOCK, db() as con:
         housekeeping(con)
-        plate, r = find_booking(con, body)
-        if r and r["status"] == "active" or con.execute("SELECT 1 FROM sessions WHERE plate=? AND exit_at IS NULL", (plate,)).fetchone():
+        r = find_booking(con, token) if token else None
+        if r and r["status"] == "active":
             raise ApiError(409, "already_inside")
+        plate = r["plate"] if r else ""
         t, states = now(), spot_states(con)
         if r:
             spot, path, moved = r["spot"], None, False
@@ -449,8 +448,8 @@ def api_entry(q, body, owner):
         if not spot:
             raise ApiError(409, "lot_full")
         ticket = new_ticket(con)
-        con.execute("INSERT INTO sessions(plate, spot, entry_at, method, ticket) VALUES (?,?,?,?,?)",
-                    (plate, spot, iso(t), method, ticket))
+        con.execute("INSERT INTO sessions(plate, spot, entry_at, method, ticket) VALUES ('',?,?,'ticket',?)",
+                    (spot, iso(t), ticket))
         return {"kind": "walk_in", "plate": plate, "spot": spot, "path": path, "arrival": iso(t), "ticket": ticket,
                 "rate_now": pricing.hourly_rate(t, "regular", live(con))}
 
@@ -468,10 +467,12 @@ def api_exit(q, body, owner):
     with LOCK, db() as con:
         housekeeping(con)
         token = str(body.get("token") or "").strip().upper()
-        s = token and con.execute("SELECT * FROM sessions WHERE ticket=? AND exit_at IS NULL", (token,)).fetchone()
-        if not s:  # booking code, or plate (e.g. a lost ticket)
-            plate = find_booking(con, body)[0] if token else get_plate(body.get("plate"))
-            s = con.execute("SELECT * FROM sessions WHERE plate=? AND exit_at IS NULL", (plate,)).fetchone()
+        if not token:
+            raise ApiError(400, "token_missing")
+        s = con.execute("SELECT * FROM sessions WHERE ticket=? AND exit_at IS NULL", (token,)).fetchone()
+        if not s:  # not a ticket: a booking code
+            s = con.execute("SELECT * FROM sessions WHERE reservation_id=? AND exit_at IS NULL",
+                            (find_booking(con, token)["id"],)).fetchone()
         if not s:
             raise ApiError(404, "not_inside")
         plate = s["plate"]
@@ -498,20 +499,6 @@ def api_exit(q, body, owner):
                 "minutes": round((t - entry).total_seconds() / 60), "fee": fee, "prepaid": bool(s["reservation_id"]),
                 "early_fee": round(early, 2), "overstay_fee": round(overstay, 2),
                 "refund": refund, "unused_min": unused_min, "ticket": s["ticket"]}
-
-
-def api_ocr(q, raw, owner):
-    if not raw:
-        raise ApiError(400, "bad_input")
-    try:
-        plate, text = ocr.read_plate(raw)
-    except ocr.OCRUnavailable:
-        raise ApiError(501, "ocr_unavailable")
-    except Exception:
-        raise ApiError(422, "ocr_failed")
-    if not plate:
-        raise ApiError(422, "ocr_failed", text)
-    return {"plate": plate, "raw": text}
 
 
 # ---------- API: dashboard, clock, chat ----------
@@ -583,13 +570,13 @@ ROUTES = {
     ("GET", "/api/state"): api_state, ("GET", "/api/nearest"): api_nearest, ("GET", "/api/pricing"): api_pricing,
     ("GET", "/api/kb"): api_kb, ("GET", "/api/my"): api_my, ("GET", "/api/dashboard"): api_dashboard,
     ("POST", "/api/recommend"): api_recommend, ("POST", "/api/reservations"): api_reserve,
-    ("POST", "/api/gate/entry"): api_entry, ("POST", "/api/gate/exit"): api_exit, ("POST", "/api/ocr"): api_ocr,
+    ("POST", "/api/gate/entry"): api_entry, ("POST", "/api/gate/exit"): api_exit,
     ("POST", "/api/clock"): api_clock, ("POST", "/api/chat"): api_chat,
 }
 CANCEL = re.compile(r"^/api/reservations/(\d+)/cancel$")
 # operator-only: they show plates and move cars in and out
 STAFF_ONLY = {("GET", "/api/dashboard"), ("POST", "/api/gate/entry"), ("POST", "/api/gate/exit"),
-              ("POST", "/api/ocr"), ("POST", "/api/clock")}
+              ("POST", "/api/clock")}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -609,10 +596,10 @@ class Handler(BaseHTTPRequestHandler):
             q = {k: v[0] for k, v in parse_qs(url.query).items()}
             owner = (self.headers.get("X-Owner") or "")[:64] or "anonymous"
             if (method, url.path) in STAFF_ONLY and not self.staff_session():
-                raise ApiError(401, "staff_only")  # checked before reading the body: no anonymous uploads
+                raise ApiError(401, "staff_only")  # checked before reading the body
             if (method, url.path) == ("GET", "/api/staff"):
                 return self.send_json(200, {"staff": bool(self.staff_session())})
-            body = self.read_body(raw=url.path == "/api/ocr") if method == "POST" else {}
+            body = self.read_body() if method == "POST" else {}
             if (method, url.path) == ("POST", "/api/staff/login"):
                 return self.staff_login(body)
             if (method, url.path) == ("POST", "/api/staff/logout"):
@@ -664,13 +651,11 @@ class Handler(BaseHTTPRequestHandler):
             STAFF_SESSIONS.pop(token, None)
         self.send_json(200, {"staff": False}, cookie="staff=; Max-Age=0")
 
-    def read_body(self, raw=False):
+    def read_body(self):
         n = int(self.headers.get("Content-Length") or 0)
         if n > MAX_BODY:
             raise ApiError(413, "too_large")
         data = self.rfile.read(n) if n else b""
-        if raw:
-            return data
         try:
             body = json.loads(data or b"{}")
         except ValueError:

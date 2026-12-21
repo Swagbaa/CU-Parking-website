@@ -37,13 +37,13 @@ function ceil15(iso) {
 const minutesBetween = (a, b) => Math.round((new Date(b) - new Date(a)) / 60000);
 const errText = e => t("err." + (e.code || "server_error"));
 
-async function api(path, { method = "GET", body, raw } = {}) {
+async function api(path, { method = "GET", body } = {}) {
   let res;
   try {
     res = await fetch(path, {
       method,
-      headers: { "X-Owner": S.owner, "Content-Type": raw ? (raw.type || "application/octet-stream") : "application/json" },
-      body: raw || (body ? JSON.stringify(body) : undefined),
+      headers: { "X-Owner": S.owner, "Content-Type": "application/json" },
+      body: body ? JSON.stringify(body) : undefined,
     });
   } catch { throw Object.assign(new Error("network"), { code: "network" }); }
   const data = await res.json().catch(() => ({}));
@@ -453,26 +453,18 @@ async function loadGate(params) {
   const lot = await api("/api/state");
   renderMap($("#gateMap"), lot, { pick: S.gatePick, path: S.gatePath || [] });
 }
-gf.photo.addEventListener("change", async () => {
-  const file = gf.photo.files[0];
-  if (!file) return;
-  gateMsg(`<p>${esc(t("gate.reading"))}</p>`);
-  try {
-    const r = await api("/api/ocr", { method: "POST", raw: file });
-    gf.plate.value = r.plate;
-    S.gateMethod = "photo";
-    gateMsg(`<p class="big">${esc(t("gate.read", { plate: r.plate }))}</p>`);
-  } catch (e) { gateMsg(`<p><span class="badge late">${esc(errText(e))}</span></p>`); }
-  gf.photo.value = "";
-});
-gf.plate.addEventListener("input", () => { S.gateMethod = "manual"; });
+gf.token.addEventListener("input", () => { S.gateMethod = "manual"; });
 gf.addEventListener("submit", async e => {
   e.preventDefault();
   const act = e.submitter?.value || "entry";
-  const body = { plate: gf.plate.value.trim(), token: gf.token.value.trim(), method: gf.token.value.trim() ? "qr" : S.gateMethod };
+  const token = gf.token.value.trim();
+  if (act !== "ticket" && !token) return gateMsg(`<p><span class="badge late">${esc(t("err.token_missing"))}</span></p>`);
+  const body = act === "ticket" ? {} : { token, method: S.gateMethod };
   try {
-    const r = await api("/api/gate/" + act, { method: "POST", body });
-    if (act === "entry") {
+    const r = await api("/api/gate/" + (act === "exit" ? "exit" : "entry"), { method: "POST", body });
+    gf.token.value = "";
+    S.gateMethod = "manual";
+    if (act !== "exit") {
       S.gatePick = r.spot;
       S.gatePath = r.path || [];
       gateMsg(r.kind === "walk_in"
@@ -481,7 +473,7 @@ gf.addEventListener("submit", async e => {
              <div class="qr">${qrSvg(qrText(r.ticket))}</div>
              <div>
                <p>${esc(t("gate.ticket"))}: <span class="token">${esc(r.ticket)}</span></p>
-               <p>${esc(t("gate.ticketIn", { time: hm(r.arrival) }))} · <span class="plate">${esc(r.plate)}</span></p>
+               <p>${esc(t("gate.ticketIn", { time: hm(r.arrival) }))}</p>
                <p>${esc(t("gate.ticketHint"))}</p>
              </div>
            </div>`
@@ -491,7 +483,7 @@ gf.addEventListener("submit", async e => {
     } else {
       S.gatePick = null;
       S.gatePath = [];
-      gateMsg(`<p class="big">${esc(t("gate.exitDone", { plate: r.plate, spot: r.spot, min: r.minutes }))}</p>
+      gateMsg(`<p class="big">${esc(t("gate.exitDone", { spot: r.spot, min: r.minutes }))}</p>
         ${r.prepaid ? `<p>${esc(t("gate.prepaid"))}</p>
           ${r.early_fee + r.overstay_fee > 0 ? `<p>${esc(t("gate.extra", { early: money(r.early_fee), over: money(r.overstay_fee) }))}</p>` : ""}
           ${r.refund > 0 ? `<p class="big">${esc(t("gate.refund", { min: r.unused_min, refund: money(r.refund) }))}</p>` : ""}`

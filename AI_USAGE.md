@@ -12,7 +12,7 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
 | 3 | Uncertainty | Beta-Binomial probability of a free spot | [ai/uncertainty.py](ai/uncertainty.py) | Book → price bars, “chance of a spot without booking” |
 | 4 | Optimization | Hill climbing with random restarts | [ai/optimization.py](ai/optimization.py) | Book → **Best time & spot**; Assistant booking answers |
 | 5 | Machine learning | k-nearest-neighbours regression | [ai/ml.py](ai/ml.py) | Dynamic prices; Dashboard → forecast vs live |
-| 6 | Neural networks | Multilayer perceptron + backpropagation; Tesseract LSTM for plates | [ai/neural.py](ai/neural.py), [ai/ocr.py](ai/ocr.py) | Dashboard → no-show risk; Gate → photo upload |
+| 6 | Neural networks | Multilayer perceptron + backpropagation | [ai/neural.py](ai/neural.py) | Dashboard → no-show risk |
 | 7 | NLP | Language detection, TF-IDF char n-grams + cosine, entity patterns | [ai/nlp.py](ai/nlp.py) | Assistant (Georgian and English) |
 
 ---
@@ -23,9 +23,9 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
 - **How:** the lot ([lot.py](lot.py), traced from the 20 m × 50 m plan) is a grid. BFS starts at the entrance,
   expands aisle cells in order of distance, and treats stalls as leaves. The first stall it dequeues that
   is free and allowed is the nearest one; parent links give the path, drawn in light blue on the map.
-- **Code:** `bfs()` in [ai/search.py:13](ai/search.py:13); used by `nearest_free()` in [server.py:150](server.py:150)
-  and by gate entry in [server.py:398](server.py:398). BFS distances also feed the optimizer's walking cost.
-- **Demo:** Book → *Nearest free now*. Gate → type any new plate → *Register entry*.
+- **Code:** `bfs()` in [ai/search.py:13](ai/search.py:13); used by `nearest_free()` in [server.py:176](server.py:176)
+  and by gate entry in [server.py:447](server.py:447). BFS distances also feed the optimizer's walking cost.
+- **Demo:** Book → *Nearest free now*. Gate → *Take a ticket*.
 
 ## 2. Knowledge representation — rule base with forward chaining
 
@@ -35,8 +35,8 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
   rules until nothing new follows; `explain()` rebuilds the proof. The policy (grace 15 min, free
   cancellation until 60 min before, 50 % late refund, 50 % refund on a no-show) is stored as facts in `POLICY`
   and read by the booking logic and the assistant.
-- **Code:** [ai/knowledge.py:47](ai/knowledge.py:47) (`forward_chain`), [ai/knowledge.py:61](ai/knowledge.py:61) (`explain`).
-  Booking is refused with `not_allowed` in [server.py:337](server.py:337).
+- **Code:** [ai/knowledge.py:45](ai/knowledge.py:45) (`forward_chain`), [ai/knowledge.py:59](ai/knowledge.py:59) (`explain`).
+  Booking is refused with `not_allowed` in [server.py:366](server.py:366).
 - **Demo:** Book → change *I am* / tick *Disability parking permit* → VIP/accessible stalls unlock on the map. No rule ever
   concludes `may_park:special`, so the invited-guest stalls C2–C4 can't be booked or assigned to anyone. To show the proof
   chain, open `http://localhost:8000/api/kb?role=vip&disabled=1`: the `proofs` field lists each rule that fired.
@@ -48,7 +48,7 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
   and spread (std of the k neighbours). Given p, the number of taken stalls among the n open ones is
   Binomial, so overall it is Beta-Binomial. P(at least one free) = 1 − P(all n taken). Booked stalls for
   that hour are removed from n.
-- **Code:** [ai/uncertainty.py:28](ai/uncertainty.py:28); used in `hour_table()` [server.py:239](server.py:239).
+- **Code:** [ai/uncertainty.py:28](ai/uncertainty.py:28); used in `hour_table()` [server.py:249](server.py:249).
 - **Demo:** Book → hover the price bars: “… · 78 % chance of a spot without booking”. The assistant warns
   “Book now” when the chance is under 70 %.
 
@@ -60,7 +60,7 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
   forbidden stalls cost ∞. Hill climbing moves to the best neighbour (±15 min, next stall) until stuck,
   restarted 40 times from random states. The API response (`POST /api/recommend`) includes `evaluated`
   and `search_space`, showing it checks only part of the space; a test checks it matches brute force.
-- **Code:** [ai/optimization.py:14](ai/optimization.py:14); cost function in `recommend()` [server.py:248](server.py:248).
+- **Code:** [ai/optimization.py:14](ai/optimization.py:14); cost function in `recommend()` [server.py:276](server.py:276).
 - **Demo:** Book → set 17:00 → *Best time & spot* → “Saves 2.48 ₾ against your time.”
 
 ## 5. Machine learning — demand forecast for dynamic pricing
@@ -71,22 +71,20 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
   time-of-day band (night 1 ₾, morning 1.5 ₾, day 2 ₾, peak 3 ₾, evening 1.5 ₾), and a regular spot always
   costs between 1 ₾/h (base) and 4 ₾/h (busiest peak hour). For the current hour
   it is blended with live occupancy (real-time supply). Category: VIP ×2 (2–8 ₾/h), accessible ×0.5; invited-guest stalls are never priced or sold.
-- **Code:** [ai/ml.py:36](ai/ml.py:36) (`KNNRegressor`), [pricing.py:20](pricing.py:20) (`demand_multiplier`).
+- **Code:** [ai/ml.py:36](ai/ml.py:36) (`KNNRegressor`), [pricing.py:21](pricing.py:21) (`demand_multiplier`).
 - **Demo:** Book → price bars (height = price, colour strength = forecast demand). Dashboard → *Forecast vs live*.
 - **Honest limit:** the history is synthetic; the code comment says how to switch to real counts.
 
-## 6. Neural networks — no-show prediction (and plate reading)
+## 6. Neural networks — no-show prediction
 
 - **Why:** staff want to know which bookings are likely to be no-shows, to expect free stalls.
 - **How:** a 6 → 8 (tanh) → 1 (sigmoid) perceptron, written from scratch. Inputs: booking lead time,
   start hour (sin/cos), weekend, the plate's past no-show rate, duration. Trained with backpropagation
   and SGD on binary cross-entropy; 80/20 train/test split. Test log-loss beats the “always average”
   baseline (see `nn_metrics` in `GET /api/dashboard`). Weights are cached in `ai/neural_weights.json`.
-- **Plate photos:** [ai/ocr.py](ai/ocr.py) runs Tesseract (its recogniser is an LSTM network), then fixes
-  look-alike characters by position (O↔0, I↔1, S↔5 …) and validates the Georgian format `AB-123-CD`.
 - **Code:** [ai/neural.py:45](ai/neural.py:45) (`MLP`), [ai/neural.py:60](ai/neural.py:60) (`train`), used in
-  [server.py:483](server.py:483). OCR: [ai/ocr.py:54](ai/ocr.py:54).
-- **Demo:** Dashboard → *Upcoming bookings* → *No-show risk* column. Gate → *Read plate from a photo*.
+  [server.py:517](server.py:517).
+- **Demo:** Dashboard → *Upcoming bookings* → *No-show risk* column.
 
 ## 7. NLP — bilingual parking assistant
 
@@ -106,6 +104,6 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
 | Works for real | Simulated (clearly labelled in the UI) |
 |---|---|
 | Booking, conflicts, cancellation and refunds, grace period and no-show half refund | Payment: the TBC / Bank of Georgia / Google Pay · Apple Pay choice waits 1.5 s and records the booking as paid; no bank is contacted |
-| Entry/exit log, early/late vs booked time, overstay fees | Reminder 1 h before: shown in the browser (banner + browser notification), no SMS/email |
-| Plate reading from an uploaded photo (needs `tesseract` installed) | Demo clock (only with `--demo`) moves time forward for the whole system |
+| Entry/exit log by booking QR/code or ticket, early/late vs booked time, early-leave refund, extra time at the normal price | Reminder 1 h before: shown in the browser (banner + browser notification), no SMS/email |
+| Walk-in tickets (number + QR shown on screen; a real gate would print them) | Demo clock (only with `--demo`) moves time forward for the whole system |
 | QR code check-in (QR holds the booking code) | ML and NN training data are synthetic |

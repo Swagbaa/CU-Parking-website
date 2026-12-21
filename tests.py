@@ -14,7 +14,7 @@ os.environ["STAFF_PASSWORD"] = "test-staff-pass"
 import lot  # noqa: E402
 import pricing  # noqa: E402
 import server  # noqa: E402
-from ai import knowledge, ml, neural, nlp, ocr, optimization, search, uncertainty  # noqa: E402
+from ai import knowledge, ml, neural, nlp, optimization, search, uncertainty  # noqa: E402
 
 
 class AITests(unittest.TestCase):
@@ -73,10 +73,8 @@ class AITests(unittest.TestCase):
         self.assertEqual(nlp.extract("17 საათზე 3 საათით")["time"], (17, 0))
         self.assertTrue(nlp.is_georgian("გამარჯობა"))
 
-    def test_plate_fixing(self):
-        self.assertIsNone(ocr.fix_plate("hello"))
-        self.assertEqual(ocr.fix_plate("AB-I23-C0"), "AB-123-CO")
-        self.assertEqual(ocr.normalize("ab 123 cd"), "AB-123-CD")
+    def test_plate_format(self):
+        self.assertEqual(server.get_plate("ab 123 cd"), "AB-123-CD")
 
     def test_pricing_peak_costs_more(self):
         day = server.now().replace(hour=0, minute=0) + timedelta(days=(7 - server.now().weekday()))  # next Monday
@@ -144,8 +142,11 @@ class FlowTests(unittest.TestCase):
         server.CLOCK["offset"] = int((server.parse_dt(r["start_at"]) - server.now()).total_seconds() // 60) + 10
         entry = server.api_entry({}, {"token": r["token"], "method": "qr"}, "gate")
         self.assertEqual((entry["kind"], entry["verdict"], entry["diff_min"]), ("reservation", "late", 10))
+        with self.assertRaises(server.ApiError) as e:
+            server.api_entry({}, {"token": r["token"]}, "gate")  # the same code can't let a second car in
+        self.assertEqual(e.exception.code, "already_inside")
         server.CLOCK["offset"] += 60 + 30  # 40 min past the booked end
-        out = server.api_exit({}, {"plate": "EE-555-EE"}, "gate")
+        out = server.api_exit({}, {"token": r["token"]}, "gate")
         self.assertTrue(out["prepaid"])
         self.assertGreater(out["overstay_fee"], 0)  # extra 40 min at the normal hourly price
         self.assertLessEqual(out["overstay_fee"], 4.0 * 40 / 60 + 0.01)  # no fine on top
@@ -174,15 +175,13 @@ class FlowTests(unittest.TestCase):
         self.assertFalse(any(s["category"] == "ev" for s in lot.SPOTS.values()))
 
     def test_walk_in_gets_nearest_free_spot(self):
-        out = server.api_entry({}, {"plate": "FF-666-FF"}, "gate")
+        out = server.api_entry({}, {}, "gate")  # no booking code: take a ticket
         self.assertEqual(out["kind"], "walk_in")
         self.assertEqual(lot.SPOTS[out["spot"]]["category"], "regular")
-        with self.assertRaises(server.ApiError):
-            server.api_entry({}, {"plate": "FF-666-FF"}, "gate")
         self.assertEqual(len(out["ticket"]), 6)
         server.CLOCK["offset"] += 90
         paid = server.api_exit({}, {"token": out["ticket"].lower()}, "gate")  # ticket back in at the exit
-        self.assertEqual(paid["plate"], "FF-666-FF")
+        self.assertEqual(paid["spot"], out["spot"])
         self.assertGreater(paid["fee"], 0)
         with self.assertRaises(server.ApiError):
             server.api_exit({}, {"token": out["ticket"]}, "gate")  # a used ticket doesn't open the barrier twice

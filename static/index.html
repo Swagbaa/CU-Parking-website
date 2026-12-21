@@ -129,18 +129,17 @@
   <h1 data-i18n="gate.title">Gate: entry and exit</h1>
   <div class="grid-2">
     <form class="card stack" id="gateForm">
-      <label><span data-i18n="profile.plate">License plate</span>
-        <input name="plate" class="mono" autocomplete="off" placeholder="AB-123-CD" maxlength="12"></label>
-      <label class="file"><span data-i18n="gate.photo">Read plate from a photo</span>
-        <input type="file" name="photo" accept="image/*" capture="environment"></label>
-      <p class="muted" data-i18n="gate.photoHint">Crop the photo to the plate for the best result.</p>
-      <label><span data-i18n="gate.token">Or booking code (from the QR)</span>
+      <label><span data-i18n="gate.token">Booking code or ticket number (from the QR)</span>
         <input name="token" class="mono" autocomplete="off" maxlength="6" placeholder="A1B2C3"></label>
       <button class="btn ghost" type="button" id="scanBtn" hidden data-i18n="gate.scan">Scan QR with camera</button>
       <video id="scanVideo" playsinline muted hidden></video>
       <div class="btn-row">
-        <button class="btn" type="submit" name="act" value="entry" data-i18n="gate.entry">Register entry</button>
-        <button class="btn ghost" type="submit" name="act" value="exit" data-i18n="gate.exit">Register exit</button>
+        <button class="btn" type="submit" name="act" value="entry" data-i18n="gate.entry">Enter with booking</button>
+        <button class="btn ghost" type="submit" name="act" value="exit" data-i18n="gate.exit">Exit</button>
+      </div>
+      <p class="muted" data-i18n="gate.noBooking">No booking? Take a ticket at the entry and pay for the time you stay when you leave.</p>
+      <div class="btn-row">
+        <button class="btn ghost" type="submit" name="act" value="ticket" data-i18n="gate.takeTicket">Take a ticket</button>
       </div>
     </form>
     <div class="card" id="gateResult" aria-live="polite"><p class="muted" data-i18n="gate.idle">Results appear here.</p></div>
@@ -203,7 +202,7 @@
 <section data-view="privacy" hidden>
   <h1 data-i18n="privacy.title">Privacy policy</h1>
   <div class="l-en prose card">
-    <p>Last updated: 18 December 2026.</p>
+    <p>Last updated: 21 December 2026.</p>
     <h2>What we store</h2>
     <ul>
       <li>Your <b>license plate</b>, your role (student, staff, guest, VIP) and whether you need accessible parking.</li>
@@ -213,15 +212,12 @@
     </ul>
     <h2>Why</h2>
     <p>To hold your spot, check you in at the gate, calculate the fee and apply the cancellation and no-show rules you accepted before paying.</p>
-    <h2>Photos</h2>
-    <p>A plate photo is read once and deleted right away. We keep only the plate text.</p>
     <h2>Use of artificial intelligence</h2>
     <p>This website uses AI. These parts are automated:</p>
     <ul>
       <li><b>Prices</b> change with forecast demand: busy hours (16:00–20:00) cost more.</li>
       <li><b>Recommendations</b>: the nearest free spot and the cheapest time and spot to book.</li>
       <li><b>Chance of a free spot</b> if you come without booking.</li>
-      <li><b>Plate reading</b> from a gate photo.</li>
       <li><b>No-show risk</b> for each booking, shown to staff only. It never changes your price.</li>
       <li>The <b>assistant</b> answers questions in Georgian and English. It can be wrong: check the price and time before you pay.</li>
     </ul>
@@ -232,7 +228,7 @@
     <p>You can ask the parking office to see or delete your data. Clearing this site's data in your browser removes your settings and the browser key.</p>
   </div>
   <div class="l-ka prose card">
-    <p>ბოლო განახლება: 2026 წლის 18 დეკემბერი.</p>
+    <p>ბოლო განახლება: 2026 წლის 21 დეკემბერი.</p>
     <h2>რას ვინახავთ</h2>
     <ul>
       <li>თქვენს <b>სახელმწიფო ნომერს</b>, სტატუსს (სტუდენტი, თანამშრომელი, სტუმარი, VIP) და გჭირდებათ თუ არა შშმ პირთა ადგილი.</li>
@@ -242,15 +238,12 @@
     </ul>
     <h2>რისთვის</h2>
     <p>ადგილის შესანარჩუნებლად, შესასვლელთან რეგისტრაციისთვის, საფასურის გამოსათვლელად და გადახდამდე დათანხმებული გაუქმებისა და გამოუცხადებლობის წესების გამოსაყენებლად.</p>
-    <h2>ფოტოები</h2>
-    <p>ნომრის ფოტო ერთხელ იკითხება და მაშინვე იშლება. ვინახავთ მხოლოდ ნომრის ტექსტს.</p>
     <h2>ხელოვნური ინტელექტის გამოყენება</h2>
     <p>ეს ვებგვერდი იყენებს ხელოვნურ ინტელექტს. ავტომატიზებულია:</p>
     <ul>
       <li><b>ფასები</b> იცვლება მოსალოდნელი მოთხოვნის მიხედვით: დატვირთული საათები (16:00–20:00) უფრო ძვირია.</li>
       <li><b>რეკომენდაციები</b>: უახლოესი თავისუფალი ადგილი და დაჯავშნის ყველაზე იაფი დრო და ადგილი.</li>
       <li><b>თავისუფალი ადგილის პოვნის შანსი</b>, თუ ჯავშნის გარეშე მოხვალთ.</li>
-      <li><b>ნომრის ამოცნობა</b> შესასვლელთან გადაღებული ფოტოდან.</li>
       <li><b>გამოუცხადებლობის რისკი</b> თითოეული ჯავშნისთვის — მას მხოლოდ პერსონალი ხედავს და ის თქვენს ფასს არ ცვლის.</li>
       <li><b>ასისტენტი</b> პასუხობს კითხვებს ქართულად და ინგლისურად. შეიძლება შეცდეს: გადახდამდე გადაამოწმეთ ფასი და დრო.</li>
     </ul>
@@ -272,7 +265,6 @@
         <tr><td>License plate, role, disability permit</td><td>Server, with each booking</td><td>12 months</td></tr>
         <tr><td>Bookings, refunds, penalties</td><td>Server</td><td>12 months (accounting)</td></tr>
         <tr><td>Entry and exit times</td><td>Server</td><td>12 months</td></tr>
-        <tr><td>Plate photo</td><td>Server memory only</td><td>Deleted after reading</td></tr>
         <tr><td>Chat messages</td><td>Not stored</td><td>—</td></tr>
         <tr><td>Language, theme, profile, browser key</td><td>Your browser (localStorage)</td><td>Until you clear it</td></tr>
         <tr><td>Staff sign-in session</td><td>Staff member's browser (cookie)</td><td>12 hours, or until sign-out</td></tr>
@@ -287,7 +279,6 @@
         <tr><td>სახელმწიფო ნომერი, სტატუსი, შშმ ნებართვა</td><td>სერვერზე, ჯავშანთან ერთად</td><td>12 თვე</td></tr>
         <tr><td>ჯავშნები, დაბრუნებული თანხა, ჯარიმები</td><td>სერვერზე</td><td>12 თვე (ბუღალტერია)</td></tr>
         <tr><td>შესვლისა და გასვლის დრო</td><td>სერვერზე</td><td>12 თვე</td></tr>
-        <tr><td>ნომრის ფოტო</td><td>მხოლოდ სერვერის მეხსიერებაში</td><td>იშლება წაკითხვისთანავე</td></tr>
         <tr><td>ჩატის შეტყობინებები</td><td>არ ინახება</td><td>—</td></tr>
         <tr><td>ენა, თემა, პროფილი, ბრაუზერის გასაღები</td><td>თქვენს ბრაუზერში (localStorage)</td><td>სანამ არ წაშლით</td></tr>
         <tr><td>პერსონალის შესვლის სესია</td><td>თანამშრომლის ბრაუზერში (ქუქი-ფაილი)</td><td>12 საათი ან გასვლამდე</td></tr>
@@ -299,7 +290,7 @@
 </main>
 
 <footer class="foot">
-  <p><b data-i18n="foot.ai">This site uses AI</b> — <span data-i18n="foot.aiText">price forecasts, recommendations, plate reading, no-show prediction and the assistant.</span> <a href="#/privacy" data-i18n="foot.aiLink">How we use AI</a></p>
+  <p><b data-i18n="foot.ai">This site uses AI</b> — <span data-i18n="foot.aiText">price forecasts, recommendations, no-show prediction and the assistant.</span> <a href="#/privacy" data-i18n="foot.aiLink">How we use AI</a></p>
   <p><a href="#/privacy" data-i18n="privacy.title">Privacy policy</a> · <a href="#/data" data-i18n="data.title">Data collection policy</a> · <a href="#/staff" data-i18n="nav.staff">Staff sign-in</a></p>
 </footer>
 

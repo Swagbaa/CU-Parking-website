@@ -1,7 +1,7 @@
 # Campus Parking
 
 University parking web app: live lot map, booking with free cancellation, grace period and no-show
-fee, gate entry/exit (plate photo or QR), dynamic hourly prices, operator dashboard, and a bilingual
+fee, gate entry/exit (booking QR/code, or a ticket without a booking), dynamic hourly prices, operator dashboard, and a bilingual
 AI assistant. Georgian and English, light and dark mode, phone to desktop.
 
 ## Run
@@ -17,7 +17,7 @@ the neural network (about 2 s). Delete `parking.db` to start fresh.
 
 ### Staff sign-in
 
-The gate, the dashboard and plate reading are for parking staff only. Members of the public see
+The gate and the dashboard are for parking staff only. Members of the public see
 Book, My bookings and Assistant; staff sign in from the *Staff sign-in* link in the footer.
 
 The password comes from the `STAFF_PASSWORD` environment variable. If it is not set, the first start
@@ -38,9 +38,6 @@ because on a live site it would expire real bookings.
 python3 server.py --demo
 ```
 
-Optional, for reading plates from photos: install Tesseract (`sudo pacman -S tesseract tesseract-data-eng`,
-`sudo apt install tesseract-ocr`, or `brew install tesseract`). Pillow improves results if installed.
-Without Tesseract, the gate asks you to type the plate.
 
 ## Test
 
@@ -71,5 +68,5 @@ python3 -m unittest tests -v
 2. **Profile**: switch to *VIP guest* or tick *Disability parking permit* → more stalls unlock; C2–C4 (★) stay closed to everyone, they are kept for invited guests (knowledge base; proof chain at `/api/kb?role=vip&disabled=1`).
 3. **Price bars**: hover 17:00–19:00 → price, forecast, chance of a spot (ML + uncertainty).
 4. **Dashboard** (staff sign-in, demo mode): *+1 h* a few times → reminder banner appears; past the grace period the booking turns into a no-show. No-show risk column (neural network).
-5. **Gate** (staff): type the booking code → *Register entry* → early/late vs booked time; type a new plate → walk-in gets the nearest stall (BFS) and a printed ticket; type the ticket number → *Register exit* → pay for the time stayed (bookings: refund for leaving early, normal price for extra time).
+5. **Gate** (staff): type the booking code → *Enter with booking* → early/late vs booked time; *Take a ticket* → the nearest stall (BFS) and a ticket; type the ticket number or booking code → *Exit* → pay for the time stayed (bookings: refund for leaving early, normal price for extra time).
 6. **Assistant**: “ხვალ 17 საათზე 2 საათით დამიჯავშნე” → recommendation with a *book* button (NLP).
