@@ -1,7 +1,7 @@
 # Campus Parking
 
 University parking web app: live lot map, booking with free cancellation, grace period and no-show
-fee, gate entry/exit (booking QR/code, or a ticket without a booking), dynamic hourly prices, operator dashboard, and a bilingual
+refund rules, gate entry/exit (booking QR/code, or a ticket without a booking), dynamic hourly prices, operator dashboard, and a bilingual
 AI assistant. Georgian and English, light and dark mode, phone to desktop.
 
 ## Run
@@ -38,6 +38,19 @@ because on a live site it would expire real bookings.
 python3 server.py --demo
 ```
 
+## Deploy on Railway
+
+The repo is ready for [Railway](https://railway.com): `railway.json` sets the start command, and
+`requirements.txt` (empty: no packages) tells Railway this is a Python app.
+
+1. On railway.com: **New Project → Deploy from GitHub repo** → pick this repository.
+2. In the service: **Variables** → add `STAFF_PASSWORD` (the staff sign-in password).
+   Add `PARKING_DEMO=1` only if you want the demo clock on the live site.
+3. Right-click the service → **Attach volume** → mount path `/data`. The database is stored there and
+   survives redeploys (the app finds the volume by itself).
+4. **Settings → Networking → Generate Domain** to get the public `…up.railway.app` address.
+
+Every push to `main` redeploys automatically.
 
 ## Test
 

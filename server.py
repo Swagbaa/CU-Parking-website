@@ -28,7 +28,8 @@ from ai import knowledge, ml, neural, nlp, optimization, search, uncertainty
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
-DB_PATH = os.environ.get("PARKING_DB", str(ROOT / "parking.db"))
+# Railway mounts its persistent volume here; without one the database would vanish on every redeploy
+DB_PATH = os.environ.get("PARKING_DB") or str(Path(os.environ.get("RAILWAY_VOLUME_MOUNT_PATH") or ROOT) / "parking.db")
 POLICY = knowledge.POLICY
 FMT = "%Y-%m-%dT%H:%M"
 LOCK = threading.Lock()

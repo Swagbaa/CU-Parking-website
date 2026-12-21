@@ -1,0 +1,2 @@
+# No packages needed: the app uses only the Python standard library.
+# This file tells Railway (and other hosts) that this is a Python project.
