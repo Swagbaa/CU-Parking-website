@@ -70,7 +70,6 @@
             <option value="guest" data-i18n="role.guest">Guest</option>
             <option value="vip" data-i18n="role.vip">VIP guest</option>
           </select></label>
-        <label class="check"><input type="checkbox" name="ev"> <span data-i18n="profile.ev">Electric vehicle</span></label>
         <label class="check"><input type="checkbox" name="disabled"> <span data-i18n="profile.disabled">Disability parking permit</span></label>
         <p class="kb" id="kbLine"></p>
       </form>
@@ -201,7 +200,7 @@
     <p>Last updated: 18 December 2026.</p>
     <h2>What we store</h2>
     <ul>
-      <li>Your <b>license plate</b>, your role (student, staff, guest, VIP) and whether you need EV or accessible parking.</li>
+      <li>Your <b>license plate</b>, your role (student, staff, guest, VIP) and whether you need accessible parking.</li>
       <li>Your <b>bookings</b>: spot, times, price, refunds and penalties.</li>
       <li><b>Entry and exit times</b> of cars at the gate.</li>
       <li>A random <b>browser key</b> that links bookings to this browser. We have no accounts, names, emails or phone numbers.</li>
@@ -220,7 +219,7 @@
       <li><b>No-show risk</b> for each booking, shown to staff only. It never changes your price.</li>
       <li>The <b>assistant</b> answers questions in Georgian and English. It can be wrong: check the price and time before you pay.</li>
     </ul>
-    <p>Who may use VIP, accessible and EV spots is decided by fixed, explainable rules, not by AI. You can always book, cancel and pay without the assistant.</p>
+    <p>Who may use VIP and accessible spots is decided by fixed, explainable rules, not by AI. You can always book, cancel and pay without the assistant.</p>
     <h2>Sharing</h2>
     <p>We do not sell or share your data. The QR code library is loaded from the jsDelivr CDN, which sees your IP address.</p>
     <h2>Your rights</h2>
@@ -230,7 +229,7 @@
     <p>ბოლო განახლება: 2026 წლის 18 დეკემბერი.</p>
     <h2>რას ვინახავთ</h2>
     <ul>
-      <li>თქვენს <b>სახელმწიფო ნომერს</b>, სტატუსს (სტუდენტი, თანამშრომელი, სტუმარი, VIP) და გჭირდებათ თუ არა ელექტრომობილის ან შშმ პირთა ადგილი.</li>
+      <li>თქვენს <b>სახელმწიფო ნომერს</b>, სტატუსს (სტუდენტი, თანამშრომელი, სტუმარი, VIP) და გჭირდებათ თუ არა შშმ პირთა ადგილი.</li>
       <li>თქვენს <b>ჯავშნებს</b>: ადგილს, დროს, ფასს, დაბრუნებულ თანხასა და ჯარიმებს.</li>
       <li>ავტომობილის <b>შესვლისა და გასვლის დროს</b>.</li>
       <li>შემთხვევით <b>ბრაუზერის გასაღებს</b>, რომელიც ჯავშნებს ამ ბრაუზერს უკავშირებს. ანგარიშებს, სახელებს, ელფოსტასა და ტელეფონს არ ვაგროვებთ.</li>
@@ -249,7 +248,7 @@
       <li><b>გამოუცხადებლობის რისკი</b> თითოეული ჯავშნისთვის — მას მხოლოდ პერსონალი ხედავს და ის თქვენს ფასს არ ცვლის.</li>
       <li><b>ასისტენტი</b> პასუხობს კითხვებს ქართულად და ინგლისურად. შეიძლება შეცდეს: გადახდამდე გადაამოწმეთ ფასი და დრო.</li>
     </ul>
-    <p>ვის შეუძლია VIP, შშმ პირთა და ელექტრომობილის ადგილების გამოყენება, წყდება ფიქსირებული, ახსნადი წესებით და არა AI-ით. დაჯავშნა, გაუქმება და გადახდა ყოველთვის შეგიძლიათ ასისტენტის გარეშე.</p>
+    <p>ვის შეუძლია VIP და შშმ პირთა ადგილების გამოყენება, წყდება ფიქსირებული, ახსნადი წესებით და არა AI-ით. დაჯავშნა, გაუქმება და გადახდა ყოველთვის შეგიძლიათ ასისტენტის გარეშე.</p>
     <h2>გაზიარება</h2>
     <p>მონაცემებს არ ვყიდით და არ ვაზიარებთ. QR კოდის ბიბლიოთეკა იტვირთება jsDelivr-იდან, რომელიც ხედავს თქვენს IP მისამართს.</p>
     <h2>თქვენი უფლებები</h2>
@@ -264,7 +263,7 @@
     <table class="plain">
       <thead><tr><th>Data</th><th>Where</th><th>Kept for</th></tr></thead>
       <tbody>
-        <tr><td>License plate, role, EV / permit flags</td><td>Server, with each booking</td><td>12 months</td></tr>
+        <tr><td>License plate, role, disability permit</td><td>Server, with each booking</td><td>12 months</td></tr>
         <tr><td>Bookings, refunds, penalties</td><td>Server</td><td>12 months (accounting)</td></tr>
         <tr><td>Entry and exit times</td><td>Server</td><td>12 months</td></tr>
         <tr><td>Plate photo</td><td>Server memory only</td><td>Deleted after reading</td></tr>
@@ -279,7 +278,7 @@
     <table class="plain">
       <thead><tr><th>მონაცემი</th><th>სად</th><th>ვადა</th></tr></thead>
       <tbody>
-        <tr><td>სახელმწიფო ნომერი, სტატუსი, ელექტრომობილი / ნებართვა</td><td>სერვერზე, ჯავშანთან ერთად</td><td>12 თვე</td></tr>
+        <tr><td>სახელმწიფო ნომერი, სტატუსი, შშმ ნებართვა</td><td>სერვერზე, ჯავშანთან ერთად</td><td>12 თვე</td></tr>
         <tr><td>ჯავშნები, დაბრუნებული თანხა, ჯარიმები</td><td>სერვერზე</td><td>12 თვე (ბუღალტერია)</td></tr>
         <tr><td>შესვლისა და გასვლის დრო</td><td>სერვერზე</td><td>12 თვე</td></tr>
         <tr><td>ნომრის ფოტო</td><td>მხოლოდ სერვერის მეხსიერებაში</td><td>იშლება წაკითხვისთანავე</td></tr>

@@ -124,7 +124,7 @@ def seed(con):
                     (random_plate(rng), spot, iso(t - timedelta(minutes=rng.randint(20, 240)))))
     free = [s for s in regular if not con.execute("SELECT 1 FROM sessions WHERE spot=?", (s,)).fetchone()]
     plans = [(free[0], 40, 120), (free[1], -5, 90), (free[2], 180, 120), ("B8", 24 * 60 + 60, 180),
-             ("C2", -2 * 24 * 60, 120, "completed"), ("C3", -24 * 60, 60, "no_show")]
+             ("C5", -2 * 24 * 60, 120, "completed"), ("C6", -24 * 60, 60, "no_show")]
     for spot, start_in, dur, *status in plans:
         start = ceil15(t) + timedelta(minutes=start_in)
         st = status[0] if status else "booked"
@@ -146,7 +146,7 @@ def housekeeping(con):
 
 def spot_states(con):
     t = now()
-    states = {sid: {"status": "free"} for sid in lot.SPOTS}
+    states = {sid: {"status": "reserved" if s["category"] == "special" else "free"} for sid, s in lot.SPOTS.items()}
     hold = iso(t + timedelta(minutes=POLICY["hold_before_min"]))
     for r in con.execute("SELECT id, spot, start_at FROM reservations WHERE status='booked' AND start_at <= ?", (hold,)):
         states[r["spot"]] = {"status": "reserved", "reservation": r["id"], "start": r["start_at"]}
@@ -186,7 +186,7 @@ def get_profile(body):
     if role not in knowledge.ROLES:
         raise ApiError(400, "bad_input", "role")
     flag = lambda v: v in (True, 1, "1", "true")  # query strings arrive as text
-    return {"role": role, "ev": flag(body.get("ev")), "disabled": flag(body.get("disabled"))}
+    return {"role": role, "disabled": flag(body.get("disabled"))}
 
 
 def get_plate(value):
@@ -373,7 +373,7 @@ def api_reserve(q, body, owner):
             token = secrets.token_hex(3).upper()
         cur = con.execute("""INSERT INTO reservations(token, owner, plate, role, ev, disabled, spot, start_at, end_at,
                              price, status, created_at) VALUES (?,?,?,?,?,?,?,?,?,?,'booked',?)""",
-                          (token, owner, plate, profile["role"], profile["ev"], profile["disabled"], spot,
+                          (token, owner, plate, profile["role"], 0, profile["disabled"], spot,  # ev column kept for old databases
                            iso(start), iso(end), price, iso(t)))
         return row_out(con.execute("SELECT * FROM reservations WHERE id=?", (cur.lastrowid,)).fetchone())
 

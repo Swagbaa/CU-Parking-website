@@ -26,19 +26,16 @@ RULES = [
     ({"visitor"}, "may_park:regular"),
     ({"role:vip"}, "may_park:vip"),
     ({"permit:disability"}, "may_park:disabled"),
-    ({"vehicle:ev"}, "may_park:ev"),
-    ({"may_park:ev"}, "may_charge"),
     ({"role:vip"}, "priority:entry"),
 ]
 
 ROLES = ("student", "staff", "guest", "vip")
-CATEGORIES = ("regular", "vip", "disabled", "ev")
+CATEGORIES = ("regular", "vip", "disabled", "special")
+# No rule concludes may_park:special, so no driver profile can ever book or be sent to those spots.
 
 
 def profile_facts(profile):
     facts = {f"role:{profile.get('role', 'guest')}"}
-    if profile.get("ev"):
-        facts.add("vehicle:ev")
     if profile.get("disabled"):
         facts.add("permit:disability")
     return facts

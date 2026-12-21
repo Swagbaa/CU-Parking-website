@@ -29,9 +29,9 @@ INTENTS = {
                "როგორ გავაუქმო", "ჯავშნის გაუქმება", "მინდა გავაუქმო", "თანხის დაბრუნება"],
     "late": ["what if I am late", "grace period", "no show penalty", "what happens if I don't come", "fine",
              "დავაგვიანე", "რა მოხდება თუ დავაგვიანებ", "ჯარიმა", "თუ ვერ მოვედი", "დაგვიანება"],
-    "permission": ["can I park in vip", "which spots can I use", "where can I park", "electric car charging",
+    "permission": ["can I park in vip", "which spots can I use", "where can I park", "accessible parking",
                    "disabled parking", "შემიძლია vip ადგილზე დგომა", "რომელ ადგილებზე შემიძლია",
-                   "ელექტრომობილის დამუხტვა", "შშმ ადგილი", "სად შემიძლია დაყენება"],
+                   "შშმ ადგილი", "სად შემიძლია დაყენება"],
     "privacy": ["what data do you collect", "privacy policy", "do you use ai", "personal data",
                 "რა მონაცემებს აგროვებთ", "კონფიდენციალურობა", "იყენებთ ხელოვნურ ინტელექტს", "პერსონალური მონაცემები"],
     "help": ["help", "what can you do", "დახმარება", "რა შეგიძლია", "რისი გაკეთება შეგიძლია"],
@@ -99,7 +99,7 @@ def extract(text):
         ents["time"] = (h, m)
     if mt := re.search(r"(\d+(?:[.,]\d+)?)\s*(?:hours?|hrs?|h\b|საათით|საათი\b|სთ)", t):
         ents["duration_h"] = min(12.0, max(0.5, float(mt[1].replace(",", "."))))
-    for cat, pat in (("vip", r"vip|ვიპ"), ("ev", r"\bev\b|electric|ელექტრო"), ("disabled", r"disab|wheelchair|შშმ")):
+    for cat, pat in (("vip", r"vip|ვიპ"), ("disabled", r"disab|wheelchair|შშმ")):
         if re.search(pat, t):
             ents["category"] = cat
     return ents
@@ -112,8 +112,8 @@ def _when(ents, now):
     return when if when > now else when + timedelta(days=1)
 
 
-CAT_NAMES = {"en": {"regular": "regular", "vip": "VIP", "disabled": "accessible", "ev": "EV charging"},
-             "ka": {"regular": "ჩვეულებრივ", "vip": "VIP", "disabled": "შშმ პირთა", "ev": "ელექტრომობილის"}}
+CAT_NAMES = {"en": {"regular": "regular", "vip": "VIP", "disabled": "accessible"},
+             "ka": {"regular": "ჩვეულებრივ", "vip": "VIP", "disabled": "შშმ პირთა"}}
 
 
 def respond(text, svc, profile):

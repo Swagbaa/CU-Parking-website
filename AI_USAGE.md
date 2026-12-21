@@ -8,7 +8,7 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
 | # | Direction | Algorithm | Code | Seen in the app |
 |---|-----------|-----------|------|-----------------|
 | 1 | Search | Breadth-first search on the lot grid | [ai/search.py](ai/search.py) | Book → **Nearest free now**; Gate → walk-in gets a spot |
-| 2 | Knowledge | Facts + Horn rules, forward chaining with proofs | [ai/knowledge.py](ai/knowledge.py) | Book → profile card: “You may park in …”; VIP/EV/accessible stalls unlock on the map |
+| 2 | Knowledge | Facts + Horn rules, forward chaining with proofs | [ai/knowledge.py](ai/knowledge.py) | Book → profile card: “You may park in …”; VIP/accessible stalls unlock on the map; invited-guest stalls never do |
 | 3 | Uncertainty | Beta-Binomial probability of a free spot | [ai/uncertainty.py](ai/uncertainty.py) | Book → price bars, “chance of a spot without booking” |
 | 4 | Optimization | Hill climbing with random restarts | [ai/optimization.py](ai/optimization.py) | Book → **Best time & spot**; Assistant booking answers |
 | 5 | Machine learning | k-nearest-neighbours regression | [ai/ml.py](ai/ml.py) | Dynamic prices; Dashboard → forecast vs live |
@@ -29,16 +29,17 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
 
 ## 2. Knowledge representation — rule base with forward chaining
 
-- **Why:** who may park where (VIP, accessible, EV) must be explainable, not hidden in if-statements.
-- **How:** facts like `role:student`, `vehicle:ev`, `permit:disability`, and rules such as
+- **Why:** who may park where (VIP, accessible, invited guests) must be explainable, not hidden in if-statements.
+- **How:** facts like `role:student`, `role:vip`, `permit:disability`, and rules such as
   `role:student → member:university`, `member:university → may_park:regular`. `forward_chain()` applies
   rules until nothing new follows; `explain()` rebuilds the proof. The policy (grace 15 min, free
   cancellation until 60 min before, 50 % late refund, 5 ₾ no-show fee) is stored as facts in `POLICY`
   and read by the booking logic and the assistant.
 - **Code:** [ai/knowledge.py:47](ai/knowledge.py:47) (`forward_chain`), [ai/knowledge.py:61](ai/knowledge.py:61) (`explain`).
   Booking is refused with `not_allowed` in [server.py:337](server.py:337).
-- **Demo:** Book → change *I am* / tick *Electric vehicle* → VIP/EV stalls unlock on the map. To show the proof
-  chain, open `http://localhost:8000/api/kb?role=staff&ev=1`: the `proofs` field lists each rule that fired.
+- **Demo:** Book → change *I am* / tick *Disability parking permit* → VIP/accessible stalls unlock on the map. No rule ever
+  concludes `may_park:special`, so the invited-guest stalls C2–C4 can't be booked or assigned to anyone. To show the proof
+  chain, open `http://localhost:8000/api/kb?role=vip&disabled=1`: the `proofs` field lists each rule that fired.
 
 ## 3. Uncertainty — probability of finding a spot without booking
 
@@ -69,7 +70,7 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
   8 weeks of history. The forecast gives the demand multiplier 0.8× (empty) … 1.5× (full) on top of the
   time-of-day band (night 1 ₾, morning 1.5 ₾, day 2 ₾, peak 3 ₾, evening 1.5 ₾), and a regular spot always
   costs between 1 ₾/h (base) and 4 ₾/h (busiest peak hour). For the current hour
-  it is blended with live occupancy (real-time supply). Category: VIP ×2, EV ×1.2, accessible ×0.5.
+  it is blended with live occupancy (real-time supply). Category: VIP ×2 (2–8 ₾/h), accessible ×0.5; invited-guest stalls are never priced or sold.
 - **Code:** [ai/ml.py:36](ai/ml.py:36) (`KNNRegressor`), [pricing.py:20](pricing.py:20) (`demand_multiplier`).
 - **Demo:** Book → price bars (height = price, colour strength = forecast demand). Dashboard → *Forecast vs live*.
 - **Honest limit:** the history is synthetic; the code comment says how to switch to real counts.

@@ -17,7 +17,9 @@ LAYOUT = (
 ENTRANCE = (16, 3)
 TOP_ROWS = 15  # rows above the entrance section belong to zones A/B
 SIZE_M = (20, 50)
-SPECIAL = {"C1": "disabled", "D1": "disabled", "B8": "vip", "B9": "vip", "C10": "ev", "D5": "ev"}
+# "special": held for the university's invited guests; never sold, booked or given to walk-ins
+SPECIAL = {"C1": "disabled", "D1": "disabled", "A15": "disabled", "B8": "vip", "B9": "vip",
+           "C2": "special", "C3": "special", "C4": "special"}
 
 SPOTS, BY_CELL = {}, {}
 _count = {}

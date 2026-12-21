@@ -33,7 +33,9 @@ class AITests(unittest.TestCase):
 
     def test_knowledge_base(self):
         self.assertEqual(knowledge.allowed_categories({"role": "student"}), {"regular"})
-        self.assertEqual(knowledge.allowed_categories({"role": "vip", "ev": True}), {"regular", "vip", "ev"})
+        self.assertEqual(knowledge.allowed_categories({"role": "vip", "disabled": True}), {"regular", "vip", "disabled"})
+        for role in knowledge.ROLES:  # invited-guest spots are never open to any profile
+            self.assertNotIn("special", knowledge.allowed_categories({"role": role, "disabled": True}))
         self.assertIn("disabled", knowledge.allowed_categories({"role": "guest", "disabled": True}))
         proof = knowledge.reasoning({"role": "staff"})["proofs"]["regular"]
         self.assertEqual(proof, ["role:staff → member:university", "member:university → may_park:regular"])
@@ -84,6 +86,7 @@ class AITests(unittest.TestCase):
         hours = [day + timedelta(days=d, hours=h) for d in range(7) for h in range(24)]
         self.assertEqual(min(pricing.hourly_rate(t) for t in hours), 1.0)  # base 1 ₾/h
         self.assertEqual(max(pricing.hourly_rate(t, live=(t, 1.0)) for t in hours), 4.0)  # even a full lot: max 4 ₾/h
+        self.assertEqual(max(pricing.hourly_rate(t, "vip", live=(t, 1.0)) for t in hours), 8.0)  # VIP up to 8 ₾/h
         self.assertAlmostEqual(pricing.price_for_interval(day.replace(hour=17), day.replace(hour=17, minute=30)),
                                pricing.hourly_rate(day.replace(hour=17)) / 2, places=2)
 
@@ -144,6 +147,18 @@ class FlowTests(unittest.TestCase):
         out = server.api_exit({}, {"plate": "EE-555-EE"}, "gate")
         self.assertTrue(out["prepaid"])
         self.assertGreater(out["overstay_fee"], 0)
+
+    def test_invited_guest_spots_never_sold(self):
+        start = server.iso(server.ceil15(server.now()) + timedelta(days=8))
+        for spot in ("C2", "C3", "C4"):
+            with self.assertRaises(server.ApiError) as e:
+                server.api_reserve({}, {"plate": "GG-777-GG", "role": "vip", "disabled": True, "spot": spot,
+                                        "start": start, "duration": 60}, "u7")
+            self.assertEqual(e.exception.code, "not_allowed")
+        with server.db() as con:
+            self.assertEqual(server.spot_states(con)["C2"]["status"], "reserved")
+        self.assertEqual(lot.SPOTS["A15"]["category"], "disabled")
+        self.assertFalse(any(s["category"] == "ev" for s in lot.SPOTS.values()))
 
     def test_walk_in_gets_nearest_free_spot(self):
         out = server.api_entry({}, {"plate": "FF-666-FF"}, "gate")

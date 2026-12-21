@@ -11,7 +11,7 @@ const S = {
   lang: store.get("lang", (navigator.language || "").startsWith("ka") ? "ka" : "en"),
   theme: store.get("theme", matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
   owner: store.get("owner", null),
-  profile: store.get("profile", { plate: "", role: "student", ev: false, disabled: false }),
+  profile: store.get("profile", { plate: "", role: "student", disabled: false }),
   staff: false, afterLogin: null, allowed: ["regular"], pick: null, path: [], lot: null, hours: [], hour: null, prefill: null, gateMethod: "manual",
 };
 if (!S.owner) { S.owner = randomKey(); store.set("owner", S.owner); }
@@ -113,7 +113,7 @@ $("#menuBtn").onclick = () => {
 };
 
 // ---------- map ----------
-const CAT_MARK = { vip: "VIP", ev: "EV", disabled: "♿" };
+const CAT_MARK = { vip: "VIP", disabled: "♿", special: "★" };
 function renderMap(el, data, { onPick, allowed, plates, pick, path = [] } = {}) {
   const byCell = Object.fromEntries(data.spots.map(s => [`${s.row},${s.col}`, s]));
   const onPath = new Set(path.map(([r, c]) => `${r},${c}`));
@@ -149,12 +149,11 @@ function renderMap(el, data, { onPick, allowed, plates, pick, path = [] } = {}) 
 // ---------- book view ----------
 const pf = $("#profileForm"), bf = $("#bookForm");
 function profileBody() {
-  return { plate: pf.plate.value.trim(), role: pf.role.value, ev: pf.ev.checked, disabled: pf.disabled.checked };
+  return { plate: pf.plate.value.trim(), role: pf.role.value, disabled: pf.disabled.checked };
 }
 function fillProfile() {
   pf.plate.value = S.profile.plate || "";
   pf.role.value = S.profile.role || "student";
-  pf.ev.checked = !!S.profile.ev;
   pf.disabled.checked = !!S.profile.disabled;
 }
 pf.addEventListener("submit", e => e.preventDefault());
@@ -185,6 +184,7 @@ function renderBookMap() {
   $("#bookCounts").textContent = t("map.counts", S.lot.counts);
 }
 function pickSpot(s) {
+  if (s.category === "special") return note(t("pick.special"));
   if (!S.allowed.includes(s.category)) return note(t("pick.blocked", { cat: t("cat." + s.category) }));
   S.pick = s.id;
   S.path = [];
@@ -194,7 +194,7 @@ function pickSpot(s) {
 
 async function loadKb() {
   const p = profileBody();
-  const r = await api("/api/kb?" + new URLSearchParams({ role: p.role, ev: +p.ev, disabled: +p.disabled }));
+  const r = await api("/api/kb?" + new URLSearchParams({ role: p.role, disabled: +p.disabled }));
   S.allowed = r.allowed;
   $("#kbLine").textContent = t("profile.allowed", { list: r.allowed.map(c => t("cat." + c)).join(", ") });
 }
@@ -248,7 +248,7 @@ $("#recBtn").onclick = async () => {
 $("#nearBtn").onclick = async () => {
   const p = profileBody();
   try {
-    const r = await api("/api/nearest?" + new URLSearchParams({ role: p.role, ev: +p.ev, disabled: +p.disabled }));
+    const r = await api("/api/nearest?" + new URLSearchParams({ role: p.role, disabled: +p.disabled }));
     if (!r.spot) return note(t("near.none"));
     S.pick = r.spot;
     S.path = r.path;
