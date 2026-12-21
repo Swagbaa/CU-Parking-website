@@ -147,7 +147,19 @@ class FlowTests(unittest.TestCase):
         server.CLOCK["offset"] += 60 + 30  # 40 min past the booked end
         out = server.api_exit({}, {"plate": "EE-555-EE"}, "gate")
         self.assertTrue(out["prepaid"])
-        self.assertGreater(out["overstay_fee"], 0)
+        self.assertGreater(out["overstay_fee"], 0)  # extra 40 min at the normal hourly price
+        self.assertLessEqual(out["overstay_fee"], 4.0 * 40 / 60 + 0.01)  # no fine on top
+        self.assertEqual(out["refund"], 0)
+
+    def test_leaving_early_refunds_part_of_unused_time(self):
+        start_in = 6 * 24 * 60
+        r = self.book("u6", "HH-888-HH", start_in, self.free_regular_spot(start_in, 120), duration=120)
+        server.CLOCK["offset"] = int((server.parse_dt(r["start_at"]) - server.now()).total_seconds() // 60)
+        server.api_entry({}, {"token": r["token"]}, "gate")
+        server.CLOCK["offset"] += 60  # leaves after 1 of the 2 booked hours
+        out = server.api_exit({}, {"token": r["token"]}, "gate")
+        self.assertEqual((out["fee"], out["unused_min"]), (0, 60))
+        self.assertAlmostEqual(out["refund"], round(r["price"] * 0.5 * 0.5, 2), places=2)
 
     def test_invited_guest_spots_never_sold(self):
         start = server.iso(server.ceil15(server.now()) + timedelta(days=8))
@@ -167,7 +179,13 @@ class FlowTests(unittest.TestCase):
         self.assertEqual(lot.SPOTS[out["spot"]]["category"], "regular")
         with self.assertRaises(server.ApiError):
             server.api_entry({}, {"plate": "FF-666-FF"}, "gate")
-        self.assertGreaterEqual(server.api_exit({}, {"plate": "FF-666-FF"}, "gate")["fee"], 0)
+        self.assertEqual(len(out["ticket"]), 6)
+        server.CLOCK["offset"] += 90
+        paid = server.api_exit({}, {"token": out["ticket"].lower()}, "gate")  # ticket back in at the exit
+        self.assertEqual(paid["plate"], "FF-666-FF")
+        self.assertGreater(paid["fee"], 0)
+        with self.assertRaises(server.ApiError):
+            server.api_exit({}, {"token": out["ticket"]}, "gate")  # a used ticket doesn't open the barrier twice
 
     def test_demo_clock_off_on_live_site(self):
         self.assertFalse(server.DEMO)

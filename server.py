@@ -106,6 +106,8 @@ def init_db():
             id INTEGER PRIMARY KEY, plate TEXT NOT NULL, spot TEXT NOT NULL, reservation_id INTEGER,
             entry_at TEXT NOT NULL, exit_at TEXT, fee REAL DEFAULT 0, method TEXT NOT NULL);
         """)
+        if "ticket" not in {c["name"] for c in con.execute("PRAGMA table_info(sessions)")}:  # older databases
+            con.execute("ALTER TABLE sessions ADD COLUMN ticket TEXT")
         if not con.execute("SELECT 1 FROM sessions LIMIT 1").fetchone():
             seed(con)
 
@@ -446,34 +448,56 @@ def api_entry(q, body, owner):
         spot, path = nearest_free(states, knowledge.allowed_categories({"role": "guest"}))
         if not spot:
             raise ApiError(409, "lot_full")
-        con.execute("INSERT INTO sessions(plate, spot, entry_at, method) VALUES (?,?,?,?)", (plate, spot, iso(t), method))
-        return {"kind": "walk_in", "plate": plate, "spot": spot, "path": path, "arrival": iso(t),
+        ticket = new_ticket(con)
+        con.execute("INSERT INTO sessions(plate, spot, entry_at, method, ticket) VALUES (?,?,?,?,?)",
+                    (plate, spot, iso(t), method, ticket))
+        return {"kind": "walk_in", "plate": plate, "spot": spot, "path": path, "arrival": iso(t), "ticket": ticket,
                 "rate_now": pricing.hourly_rate(t, "regular", live(con))}
+
+
+def new_ticket(con):
+    """Number printed on the walk-in ticket; never the same as an open ticket or a booking code."""
+    while True:
+        code = secrets.token_hex(3).upper()
+        if not con.execute("SELECT 1 FROM sessions WHERE ticket=? UNION SELECT 1 FROM reservations WHERE token=?",
+                           (code, code)).fetchone():
+            return code
 
 
 def api_exit(q, body, owner):
     with LOCK, db() as con:
         housekeeping(con)
-        plate = find_booking(con, body)[0] if body.get("token") else get_plate(body.get("plate"))
-        s = con.execute("SELECT * FROM sessions WHERE plate=? AND exit_at IS NULL", (plate,)).fetchone()
+        token = str(body.get("token") or "").strip().upper()
+        s = token and con.execute("SELECT * FROM sessions WHERE ticket=? AND exit_at IS NULL", (token,)).fetchone()
+        if not s:  # booking code, or plate (e.g. a lost ticket)
+            plate = find_booking(con, body)[0] if token else get_plate(body.get("plate"))
+            s = con.execute("SELECT * FROM sessions WHERE plate=? AND exit_at IS NULL", (plate,)).fetchone()
         if not s:
             raise ApiError(404, "not_inside")
+        plate = s["plate"]
         t, entry, lv = now(), parse_dt(s["entry_at"]), live(con)
         cat = lot.SPOTS[s["spot"]]["category"]
-        early = overstay = 0.0
+        early = overstay = refund = 0.0
+        unused_min = 0
         if s["reservation_id"]:
             r = con.execute("SELECT * FROM reservations WHERE id=?", (s["reservation_id"],)).fetchone()
             start, end = parse_dt(r["start_at"]), parse_dt(r["end_at"])
+            # time outside the booking is charged at the normal hourly price, no fine
             early = pricing.price_for_interval(entry, min(t, start), cat, lv) if entry < start else 0.0
             overstay = pricing.price_for_interval(max(end, entry), t, cat, lv) if t > end else 0.0
             fee = round(early + overstay, 2)
-            con.execute("UPDATE reservations SET status='completed' WHERE id=?", (r["id"],))
+            if t < end:  # left early: part of the unused booked time comes back
+                unused = end - max(t, start)
+                unused_min = round(unused.total_seconds() / 60)
+                refund = round(r["price"] * POLICY["early_leave_refund"] * unused / (end - start), 2)
+            con.execute("UPDATE reservations SET status='completed', refund=? WHERE id=?", (refund, r["id"]))
         else:
             fee = pricing.price_for_interval(entry, t, cat, lv)
         con.execute("UPDATE sessions SET exit_at=?, fee=? WHERE id=?", (iso(t), fee, s["id"]))
         return {"plate": plate, "spot": s["spot"], "entry": s["entry_at"], "exit": iso(t),
                 "minutes": round((t - entry).total_seconds() / 60), "fee": fee, "prepaid": bool(s["reservation_id"]),
-                "early_fee": round(early, 2), "overstay_fee": round(overstay, 2)}
+                "early_fee": round(early, 2), "overstay_fee": round(overstay, 2),
+                "refund": refund, "unused_min": unused_min, "ticket": s["ticket"]}
 
 
 def api_ocr(q, raw, owner):

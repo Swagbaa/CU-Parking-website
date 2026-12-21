@@ -279,6 +279,7 @@ async function quote() {
         <li>${esc(t("quote.freeCancel", { time: fmtDT(q.free_cancel_until) }))}</li>
         <li>${esc(t("quote.lateCancel", { time: hm(q.free_cancel_until), refund: money(q.late_cancel_refund) }))}</li>
         <li class="warn">${esc(t("quote.arrive", { time: hm(q.arrive_by), refund: money(q.no_show_refund) }))}</li>
+        <li>${esc(t("quote.leave"))}</li>
         <li>${esc(t("quote.reminder"))}</li>
       </ul>
       <label class="check"><input type="checkbox" id="agree"> ${esc(t("quote.agree"))}</label>
@@ -391,7 +392,8 @@ function myCard(r, now) {
       <div class="qr" hidden></div>`;
   } else if (r.status === "cancelled") extra = `<p>${esc(t("my.refunded", { refund: money(r.refund) }))}</p>`;
   else if (r.status === "no_show") extra = `<p class="badge no_show">${esc(t("my.noShow", { refund: money(r.refund) }))}</p>`;
-  else if (r.arrival_at) extra = `<p>${esc(arrivalText(r.arrival_diff, r.start_at, r.arrival_at))}</p>`;
+  else if (r.arrival_at) extra = `<p>${esc(arrivalText(r.arrival_diff, r.start_at, r.arrival_at))}</p>`
+    + (r.refund > 0 ? `<p>${esc(t("my.leftEarly", { refund: money(r.refund) }))}</p>` : "");
   return `<article class="card">
     <div class="row-between"><h2>${esc(r.spot)} · ${esc(fmtDate(r.start_at))}, ${hm(r.start_at)}–${hm(r.end_at)}</h2>
       <span class="badge ${r.status}">${esc(t("status." + r.status))}</span></div>
@@ -474,7 +476,15 @@ gf.addEventListener("submit", async e => {
       S.gatePick = r.spot;
       S.gatePath = r.path || [];
       gateMsg(r.kind === "walk_in"
-        ? `<p class="big">${esc(t("gate.walkin", { spot: r.spot, rate: money(r.rate_now) }))}</p><p class="plate">${esc(r.plate)}</p>`
+        ? `<p class="big">${esc(t("gate.walkin", { spot: r.spot, rate: money(r.rate_now) }))}</p>
+           <div class="ticket confirm">
+             <div class="qr">${qrSvg(qrText(r.ticket))}</div>
+             <div>
+               <p>${esc(t("gate.ticket"))}: <span class="token">${esc(r.ticket)}</span></p>
+               <p>${esc(t("gate.ticketIn", { time: hm(r.arrival) }))} · <span class="plate">${esc(r.plate)}</span></p>
+               <p>${esc(t("gate.ticketHint"))}</p>
+             </div>
+           </div>`
         : `<p class="big">${esc(t("gate.res", { spot: r.spot }))}</p>
            <p><span class="badge ${r.verdict === "late" ? "late" : "booked"}">${esc(arrivalText(r.diff_min, r.reserved_start, r.arrival))}</span></p>
            ${r.moved ? `<p>${esc(t("gate.moved"))}</p>` : ""}<p class="plate">${esc(r.plate)}</p>`);
@@ -482,7 +492,10 @@ gf.addEventListener("submit", async e => {
       S.gatePick = null;
       S.gatePath = [];
       gateMsg(`<p class="big">${esc(t("gate.exitDone", { plate: r.plate, spot: r.spot, min: r.minutes }))}</p>
-        ${r.prepaid ? `<p>${esc(t("gate.prepaid"))} ${esc(t("gate.extra", { early: money(r.early_fee), over: money(r.overstay_fee) }))}</p>` : ""}
+        ${r.prepaid ? `<p>${esc(t("gate.prepaid"))}</p>
+          ${r.early_fee + r.overstay_fee > 0 ? `<p>${esc(t("gate.extra", { early: money(r.early_fee), over: money(r.overstay_fee) }))}</p>` : ""}
+          ${r.refund > 0 ? `<p class="big">${esc(t("gate.refund", { min: r.unused_min, refund: money(r.refund) }))}</p>` : ""}`
+          : r.ticket ? `<p>${esc(t("gate.ticket"))}: <span class="token">${esc(r.ticket)}</span></p>` : ""}
         <p class="price">${esc(t("gate.fee", { fee: money(r.fee) }))}</p>
         ${r.fee > 0 ? `<div class="btn-row"><button class="btn" id="gatePay">${esc(t("quote.pay", { price: money(r.fee) }))}</button><span class="sim">${esc(t("quote.sim"))}</span></div>` : ""}`);
       const payBtn = $("#gatePay");

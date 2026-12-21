@@ -11,6 +11,7 @@ POLICY = {
     "grace_min": 15,             # minutes after start before a no-show is declared
     "free_cancel_min": 60,       # cancel at least this long before start for a full refund
     "late_cancel_refund": 0.5,   # share refunded when cancelling later than that
+    "early_leave_refund": 0.5,   # share of the unused booked time refunded when leaving early
     "no_show_refund": 0.5,       # share refunded when the driver doesn't arrive within the grace period
     "hold_before_min": 120,      # a booked spot is held for its driver this long before start
     "reminder_min": 60,          # reminder is shown this long before start

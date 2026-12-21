@@ -59,6 +59,8 @@ python3 -m unittest tests -v
 ## Rules (stored in `ai/knowledge.py`)
 
 - Free cancellation until 60 min before the start; later, 50 % refund.
+- Leave early: half the price of the unused booked time is refunded. Stay longer: the extra time is charged at the normal hourly price, no fine.
+- No booking: the gate prints a ticket (number + QR) at entry; at the exit the ticket goes back in and the driver pays for the time stayed.
 - Grace period 15 min after the start; then the booking is cancelled and only 50 % of the price is refunded (no extra fee).
 - Reminder 1 h before the start.
 - A booked stall is held for its driver from 2 h before the start.
@@ -69,5 +71,5 @@ python3 -m unittest tests -v
 2. **Profile**: switch to *VIP guest* or tick *Disability parking permit* → more stalls unlock; C2–C4 (★) stay closed to everyone, they are kept for invited guests (knowledge base; proof chain at `/api/kb?role=vip&disabled=1`).
 3. **Price bars**: hover 17:00–19:00 → price, forecast, chance of a spot (ML + uncertainty).
 4. **Dashboard** (staff sign-in, demo mode): *+1 h* a few times → reminder banner appears; past the grace period the booking turns into a no-show. No-show risk column (neural network).
-5. **Gate** (staff): type the booking code → *Register entry* → early/late vs booked time; type a new plate → walk-in gets the nearest stall (BFS); *Register exit* → fee.
+5. **Gate** (staff): type the booking code → *Register entry* → early/late vs booked time; type a new plate → walk-in gets the nearest stall (BFS) and a printed ticket; type the ticket number → *Register exit* → pay for the time stayed (bookings: refund for leaving early, normal price for extra time).
 6. **Assistant**: “ხვალ 17 საათზე 2 საათით დამიჯავშნე” → recommendation with a *book* button (NLP).
