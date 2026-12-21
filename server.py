@@ -129,19 +129,21 @@ def seed(con):
         start = ceil15(t) + timedelta(minutes=start_in)
         st = status[0] if status else "booked"
         cat = lot.SPOTS[spot]["category"]
+        price = pricing.price_for_interval(start, start + timedelta(minutes=dur), cat)
         con.execute("""INSERT INTO reservations(token, owner, plate, role, ev, disabled, spot, start_at, end_at, price,
-                       status, created_at, penalty) VALUES (?,?,?,?,0,0,?,?,?,?,?,?,?)""",
+                       status, created_at, refund) VALUES (?,?,?,?,0,0,?,?,?,?,?,?,?)""",
                     (secrets.token_hex(3).upper(), "seed", random_plate(rng), "vip" if cat == "vip" else "student", spot,
                      iso(start), iso(start + timedelta(minutes=dur)),
-                     pricing.price_for_interval(start, start + timedelta(minutes=dur), cat),
-                     st, iso(start - timedelta(hours=rng.randint(2, 72))), POLICY["no_show_fee"] if st == "no_show" else 0))
+                     price, st, iso(start - timedelta(hours=rng.randint(2, 72))),
+                     round(price * POLICY["no_show_refund"], 2) if st == "no_show" else 0))
 
 
 def housekeeping(con):
-    """Bookings whose grace period has passed become no-shows: price kept, no-show fee added."""
+    """Bookings whose grace period has passed become no-shows: half the price is refunded, half is kept."""
     cutoff = iso(now() - timedelta(minutes=POLICY["grace_min"]))
-    con.execute("UPDATE reservations SET status='no_show', penalty=? WHERE status='booked' AND start_at < ?",
-                (POLICY["no_show_fee"], cutoff))
+    con.execute("UPDATE reservations SET status='no_show', refund=ROUND(price * ?, 2) "
+                "WHERE status='booked' AND start_at < ?",
+                (POLICY["no_show_refund"], cutoff))
 
 
 def spot_states(con):
@@ -214,6 +216,7 @@ def spot_free_for(con, spot, start, end, busy=None, states=None):
 def policy_terms(start, price):
     return {**POLICY, "free_cancel_until": iso(start - timedelta(minutes=POLICY["free_cancel_min"])),
             "late_cancel_refund": round(price * POLICY["late_cancel_refund"], 2),  # GEL, overrides the policy share
+            "no_show_refund": round(price * POLICY["no_show_refund"], 2),
             "arrive_by": iso(start + timedelta(minutes=POLICY["grace_min"]))}
 
 

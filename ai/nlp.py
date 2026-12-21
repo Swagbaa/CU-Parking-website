@@ -167,10 +167,11 @@ def respond(text, svc, profile):
                  f"later you get {round(pol['late_cancel_refund'] * 100)}% back.")
         action = {"type": "link", "href": "#/my"}
     elif intent == "late":
-        reply = (f"დაწყებიდან {pol['grace_min']} წუთი გაქვთ. ამის შემდეგ ჯავშანი უქმდება, თანხა არ ბრუნდება და "
-                 f"იხდით {pol['no_show_fee']:.0f} ₾ ჯარიმას. დააგვიანებთ? გააუქმეთ წინასწარ." if ka else
-                 f"You have {pol['grace_min']} minutes after the start. After that the booking is cancelled, the price is not "
-                 f"refunded and you pay a {pol['no_show_fee']:.0f} ₾ no-show fee. Running late? Cancel in advance.")
+        share = round(pol['no_show_refund'] * 100)
+        reply = (f"დაწყებიდან {pol['grace_min']} წუთი გაქვთ. ამის შემდეგ ჯავშანი უქმდება და თანხის მხოლოდ {share}% "
+                 f"გიბრუნდებათ. დააგვიანებთ? გააუქმეთ წინასწარ." if ka else
+                 f"You have {pol['grace_min']} minutes after the start. After that the booking is cancelled and you get only "
+                 f"{share}% of the price back. Running late? Cancel in advance.")
     elif intent == "permission":
         r = svc["reasoning"](profile)
         names = CAT_NAMES[lang]

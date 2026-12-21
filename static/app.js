@@ -278,7 +278,7 @@ async function quote() {
       <ul class="terms">
         <li>${esc(t("quote.freeCancel", { time: fmtDT(q.free_cancel_until) }))}</li>
         <li>${esc(t("quote.lateCancel", { time: hm(q.free_cancel_until), refund: money(q.late_cancel_refund) }))}</li>
-        <li class="warn">${esc(t("quote.arrive", { time: hm(q.arrive_by), fee: money(q.no_show_fee) }))}</li>
+        <li class="warn">${esc(t("quote.arrive", { time: hm(q.arrive_by), refund: money(q.no_show_refund) }))}</li>
         <li>${esc(t("quote.reminder"))}</li>
       </ul>
       <label class="check"><input type="checkbox" id="agree"> ${esc(t("quote.agree"))}</label>
@@ -380,7 +380,7 @@ function myCard(r, now) {
   if (r.status === "booked") {
     extra = `
       <ul class="terms">
-        <li class="warn">${esc(t("quote.arrive", { time: hm(r.arrive_by), fee: money(r.no_show_fee) }))}</li>
+        <li class="warn">${esc(t("quote.arrive", { time: hm(r.arrive_by), refund: money(r.no_show_refund) }))}</li>
         <li>${esc(freeLeft > 0 ? t("my.freeLeft", { min: freeLeft }) : t("my.freeEnded"))}</li>
       </ul>
       <div class="btn-row">
@@ -390,7 +390,7 @@ function myCard(r, now) {
       </div>
       <div class="qr" hidden></div>`;
   } else if (r.status === "cancelled") extra = `<p>${esc(t("my.refunded", { refund: money(r.refund) }))}</p>`;
-  else if (r.status === "no_show") extra = `<p class="badge no_show">${esc(t("my.penalty", { penalty: money(r.penalty) }))}</p>`;
+  else if (r.status === "no_show") extra = `<p class="badge no_show">${esc(t("my.noShow", { refund: money(r.refund) }))}</p>`;
   else if (r.arrival_at) extra = `<p>${esc(arrivalText(r.arrival_diff, r.start_at, r.arrival_at))}</p>`;
   return `<article class="card">
     <div class="row-between"><h2>${esc(r.spot)} · ${esc(fmtDate(r.start_at))}, ${hm(r.start_at)}–${hm(r.end_at)}</h2>
@@ -433,7 +433,7 @@ async function refreshReminders() {
   const banner = $("#reminder");
   banner.hidden = !due;
   if (!due) return;
-  const text = t("reminder", { start: hm(due.start_at), spot: due.spot, arrive: hm(due.arrive_by), fee: money(due.no_show_fee) });
+  const text = t("reminder", { start: hm(due.start_at), spot: due.spot, arrive: hm(due.arrive_by), refund: money(due.no_show_refund) });
   banner.innerHTML = `${esc(text)} <a href="#/my">${esc(t("reminder.cancel"))}</a>`;
   const key = "notified-" + due.id;
   if ("Notification" in window && Notification.permission === "granted" && !sessionStorage.getItem(key)) {

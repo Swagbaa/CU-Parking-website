@@ -59,7 +59,7 @@ python3 -m unittest tests -v
 ## Rules (stored in `ai/knowledge.py`)
 
 - Free cancellation until 60 min before the start; later, 50 % refund.
-- Grace period 15 min after the start; then the booking is cancelled, the price is kept and a 5 ₾ no-show fee is charged.
+- Grace period 15 min after the start; then the booking is cancelled and only 50 % of the price is refunded (no extra fee).
 - Reminder 1 h before the start.
 - A booked stall is held for its driver from 2 h before the start.
 

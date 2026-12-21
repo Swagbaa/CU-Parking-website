@@ -33,7 +33,7 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
 - **How:** facts like `role:student`, `role:vip`, `permit:disability`, and rules such as
   `role:student → member:university`, `member:university → may_park:regular`. `forward_chain()` applies
   rules until nothing new follows; `explain()` rebuilds the proof. The policy (grace 15 min, free
-  cancellation until 60 min before, 50 % late refund, 5 ₾ no-show fee) is stored as facts in `POLICY`
+  cancellation until 60 min before, 50 % late refund, 50 % refund on a no-show) is stored as facts in `POLICY`
   and read by the booking logic and the assistant.
 - **Code:** [ai/knowledge.py:47](ai/knowledge.py:47) (`forward_chain`), [ai/knowledge.py:61](ai/knowledge.py:61) (`explain`).
   Booking is refused with `not_allowed` in [server.py:337](server.py:337).
@@ -105,7 +105,7 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
 
 | Works for real | Simulated (clearly labelled in the UI) |
 |---|---|
-| Booking, conflicts, cancellation and refunds, grace period and no-show fee | Payment: the TBC / Bank of Georgia / Google Pay · Apple Pay choice waits 1.5 s and records the booking as paid; no bank is contacted |
+| Booking, conflicts, cancellation and refunds, grace period and no-show half refund | Payment: the TBC / Bank of Georgia / Google Pay · Apple Pay choice waits 1.5 s and records the booking as paid; no bank is contacted |
 | Entry/exit log, early/late vs booked time, overstay fees | Reminder 1 h before: shown in the browser (banner + browser notification), no SMS/email |
 | Plate reading from an uploaded photo (needs `tesseract` installed) | Demo clock (only with `--demo`) moves time forward for the whole system |
 | QR code check-in (QR holds the booking code) | ML and NN training data are synthetic |

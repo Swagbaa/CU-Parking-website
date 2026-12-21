@@ -135,7 +135,8 @@ class FlowTests(unittest.TestCase):
         r = self.book("u4", "DD-444-DD", 2 * 24 * 60 + 60, self.free_regular_spot(2 * 24 * 60 + 60))
         server.CLOCK["offset"] = int((server.parse_dt(r["start_at"]) - server.now()).total_seconds() // 60) + 16
         mine = server.api_my({}, {}, "u4")["reservations"][0]
-        self.assertEqual((mine["status"], mine["penalty"]), ("no_show", 5.0))
+        self.assertEqual((mine["status"], mine["penalty"]), ("no_show", 0))
+        self.assertAlmostEqual(mine["refund"], round(mine["price"] * 0.5, 2))  # half back, half kept
 
     def test_gate_late_arrival_and_exit(self):
         start_in = 5 * 24 * 60
