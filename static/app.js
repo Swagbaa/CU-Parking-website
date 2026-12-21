@@ -184,7 +184,7 @@ function renderBookMap() {
   $("#bookCounts").textContent = t("map.counts", S.lot.counts);
 }
 function pickSpot(s) {
-  if (s.category === "special") return note(t("pick.special"));
+  if (s.category === "special") return; // kept for invited guests
   if (!S.allowed.includes(s.category)) return note(t("pick.blocked", { cat: t("cat." + s.category) }));
   S.pick = s.id;
   S.path = [];
@@ -290,30 +290,63 @@ async function quote() {
   }
 }
 
-async function pay(q) {
-  const ok = await dialog({ title: t("pay.title"), body: `<p class="price">${money(q.price)} ₾</p><p>${esc(t("pay.body"))}</p>`,
-    yes: t("pay.yes", { price: money(q.price) }), no: t("back") });
-  if (!ok) return;
-  try {
-    const r = await api("/api/reservations", { method: "POST", body: { ...profileBody(), ...bookValues(), spot: q.spot } });
-    $("#quoteCard").innerHTML = `
-      <h2>${esc(t("done.title", { spot: r.spot }))}</h2>
-      <div class="confirm">
-        <div class="qr">${qrSvg(qrText(r.token))}</div>
-        <div>
-          <p>${esc(t("done.code"))}: <span class="token">${esc(r.token)}</span></p>
-          <p>${esc(t("done.qr"))}</p>
-          <p class="big">${esc(t("done.arrive", { from: hm(r.start_at), to: hm(r.arrive_by) }))}</p>
-          <ul class="terms"><li>${esc(t("quote.freeCancel", { time: fmtDT(r.free_cancel_until) }))}</li></ul>
-          <div class="btn-row"><a class="btn ghost" href="#/my">${esc(t("nav.my"))}</a></div>
-        </div>
-      </div>`;
-    S.pick = null;
-    loadLot();
-    refreshReminders();
-  } catch (e) {
-    $("#quoteCard").innerHTML = `<p><span class="badge late">${esc(errText(e))}</span></p>`;
-  }
+// ---------- payment ----------
+const PAY_METHODS = { tbc: "pay.tbc", bog: "pay.bog", wallet: "pay.wallet" };
+function pay(q) {
+  S.payQuote = q;
+  S.payDone = null;
+  location.hash = "#/pay";
+}
+function loadPay() {
+  const card = $("#payCard"), q = S.payQuote;
+  if (S.payDone) return void (card.innerHTML = doneHtml(S.payDone));
+  if (!q) return location.replace("#/");
+  card.innerHTML = `
+    <div class="row-between"><p class="big">${esc(t("quote.spot", { spot: q.spot, cat: t("cat." + q.category) }))}</p><span class="sim">${esc(t("quote.sim"))}</span></div>
+    <p>${esc(t("quote.time", { date: fmtDate(q.start_at), start: hm(q.start_at), end: hm(q.end_at) }))} · <span class="plate">${esc(q.plate)}</span></p>
+    <div class="price">${money(q.price)} ₾</div>
+    <fieldset class="methods">
+      <legend>${esc(t("pay.choose"))}</legend>
+      ${Object.entries(PAY_METHODS).map(([id, key]) =>
+        `<label class="method"><input type="radio" name="payMethod" value="${id}"> <span>${esc(t(key))}</span></label>`).join("")}
+    </fieldset>
+    <div class="btn-row"><button class="btn" id="payNow" disabled>${esc(t("quote.pay", { price: money(q.price) }))}</button><a class="btn ghost" href="#/">${esc(t("back"))}</a></div>
+    <p class="muted" id="payStatus" aria-live="polite"></p>`;
+  const picked = () => card.querySelector("[name=payMethod]:checked")?.value;
+  card.querySelectorAll("[name=payMethod]").forEach(r => { r.onchange = () => { $("#payNow").disabled = false; }; });
+  $("#payNow").onclick = async () => {
+    const method = picked();
+    $("#payNow").disabled = true;
+    card.querySelectorAll("[name=payMethod]").forEach(r => { r.disabled = true; });
+    $("#payStatus").textContent = t("pay.wait", { method: t(PAY_METHODS[method]) });
+    await new Promise(r => setTimeout(r, 1500)); // simulated bank round trip
+    try {
+      const r = await api("/api/reservations", { method: "POST", body: { ...profileBody(), ...bookValues(), spot: q.spot } });
+      S.payDone = { ...r, method };
+      S.payQuote = S.pick = null;
+      $("#quoteCard").hidden = true;
+      card.innerHTML = doneHtml(S.payDone);
+      loadLot();
+      refreshReminders();
+    } catch (e) {
+      card.innerHTML = `<p><span class="badge late">${esc(errText(e))}</span></p><div class="btn-row"><a class="btn ghost" href="#/">${esc(t("back"))}</a></div>`;
+    }
+  };
+}
+function doneHtml(r) {
+  return `
+    <h2>${esc(t("done.title", { spot: r.spot }))}</h2>
+    <p>${esc(t("pay.paid", { price: money(r.price), method: t(PAY_METHODS[r.method]) }))}</p>
+    <div class="confirm">
+      <div class="qr">${qrSvg(qrText(r.token))}</div>
+      <div>
+        <p>${esc(t("done.code"))}: <span class="token">${esc(r.token)}</span></p>
+        <p>${esc(t("done.qr"))}</p>
+        <p class="big">${esc(t("done.arrive", { from: hm(r.start_at), to: hm(r.arrive_by) }))}</p>
+        <ul class="terms"><li>${esc(t("quote.freeCancel", { time: fmtDT(r.free_cancel_until) }))}</li></ul>
+        <div class="btn-row"><a class="btn ghost" href="#/my">${esc(t("nav.my"))}</a></div>
+      </div>
+    </div>`;
 }
 
 async function loadBook() {
@@ -594,8 +627,8 @@ $("#logoutBtn").onclick = async () => {
 };
 
 // ---------- router ----------
-const VIEWS = { "": "book", my: "my", gate: "gate", dashboard: "dashboard", assistant: "assistant", staff: "staff", privacy: "privacy", data: "data" };
-const LOADERS = { book: loadBook, my: loadMy, gate: loadGate, dashboard: loadDash, assistant: loadChat, staff: loadStaff };
+const VIEWS = { "": "book", pay: "pay", my: "my", gate: "gate", dashboard: "dashboard", assistant: "assistant", staff: "staff", privacy: "privacy", data: "data" };
+const LOADERS = { book: loadBook, pay: loadPay, my: loadMy, gate: loadGate, dashboard: loadDash, assistant: loadChat, staff: loadStaff };
 const STAFF_VIEWS = new Set(["gate", "dashboard"]);
 let currentView = null;
 function route() {

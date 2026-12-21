@@ -65,7 +65,7 @@ python3 -m unittest tests -v
 
 ## Demo script for the defense
 
-1. **Book**: enter a plate → *Best time & spot* (optimization) → read the cancellation/no-show terms → tick → *Pay* (simulated) → QR.
+1. **Book**: enter a plate → *Best time & spot* (optimization) → read the cancellation/no-show terms → tick → *Pay* → choose TBC Bank, Bank of Georgia or Google Pay / Apple Pay (simulated) → QR.
 2. **Profile**: switch to *VIP guest* or tick *Disability parking permit* → more stalls unlock; C2–C4 (★) stay closed to everyone, they are kept for invited guests (knowledge base; proof chain at `/api/kb?role=vip&disabled=1`).
 3. **Price bars**: hover 17:00–19:00 → price, forecast, chance of a spot (ML + uncertainty).
 4. **Dashboard** (staff sign-in, demo mode): *+1 h* a few times → reminder banner appears; past the grace period the booking turns into a no-show. No-show risk column (neural network).

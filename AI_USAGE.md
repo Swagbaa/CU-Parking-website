@@ -105,7 +105,7 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
 
 | Works for real | Simulated (clearly labelled in the UI) |
 |---|---|
-| Booking, conflicts, cancellation and refunds, grace period and no-show fee | Payment: “Pay” records the booking as paid, no card or bank |
+| Booking, conflicts, cancellation and refunds, grace period and no-show fee | Payment: the TBC / Bank of Georgia / Google Pay · Apple Pay choice waits 1.5 s and records the booking as paid; no bank is contacted |
 | Entry/exit log, early/late vs booked time, overstay fees | Reminder 1 h before: shown in the browser (banner + browser notification), no SMS/email |
 | Plate reading from an uploaded photo (needs `tesseract` installed) | Demo clock (only with `--demo`) moves time forward for the whole system |
 | QR code check-in (QR holds the booking code) | ML and NN training data are synthetic |
