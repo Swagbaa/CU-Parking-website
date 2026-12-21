@@ -81,6 +81,9 @@ class AITests(unittest.TestCase):
         night = pricing.price_for_interval(day.replace(hour=2), day.replace(hour=4))
         peak = pricing.price_for_interval(day.replace(hour=17), day.replace(hour=19))
         self.assertGreater(peak, night * 3)
+        hours = [day + timedelta(days=d, hours=h) for d in range(7) for h in range(24)]
+        self.assertEqual(min(pricing.hourly_rate(t) for t in hours), 1.0)  # base 1 ₾/h
+        self.assertEqual(max(pricing.hourly_rate(t, live=(t, 1.0)) for t in hours), 4.0)  # even a full lot: max 4 ₾/h
         self.assertAlmostEqual(pricing.price_for_interval(day.replace(hour=17), day.replace(hour=17, minute=30)),
                                pricing.hourly_rate(day.replace(hour=17)) / 2, places=2)
 

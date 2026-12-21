@@ -5,11 +5,12 @@ from ai import ml
 
 BANDS = [  # (from hour, to hour, base GEL/h, name en, name ka)
     (0, 8, 1.00, "night", "ღამის"),
-    (8, 12, 2.00, "morning", "დილის"),
-    (12, 16, 2.50, "day", "დღის"),
-    (16, 20, 3.50, "peak", "პიკის"),
+    (8, 12, 1.50, "morning", "დილის"),
+    (12, 16, 2.00, "day", "დღის"),
+    (16, 20, 3.00, "peak", "პიკის"),
     (20, 24, 1.50, "evening", "საღამოს"),
 ]
+MIN_RATE, MAX_RATE = 1.00, 4.00  # GEL/h for a regular spot: base price, and the most a busy peak hour costs
 CATEGORY_MULT = {"regular": 1.0, "ev": 1.2, "disabled": 0.5, "vip": 2.0}
 
 
@@ -27,7 +28,8 @@ def demand_multiplier(dt, live=None):
 
 
 def hourly_rate(dt, category="regular", live=None):
-    return round(band(dt.hour)[2] * demand_multiplier(dt, live) * CATEGORY_MULT[category], 2)
+    regular = min(MAX_RATE, max(MIN_RATE, band(dt.hour)[2] * demand_multiplier(dt, live)))
+    return round(regular * CATEGORY_MULT[category], 2)
 
 
 def price_for_interval(start, end, category="regular", live=None):

@@ -67,7 +67,8 @@ Gate and Dashboard demos need the staff sign-in (footer → *Staff sign-in*, see
 - **Why:** prices follow supply and demand: most people park 16:00–20:00, weekends are quiet.
 - **How:** k-NN regression (k = 12) on cyclic features of hour and weekday learns occupancy from
   8 weeks of history. The forecast gives the demand multiplier 0.8× (empty) … 1.5× (full) on top of the
-  time-of-day band (night 1 ₾, morning 2 ₾, day 2.5 ₾, peak 3.5 ₾, evening 1.5 ₾). For the current hour
+  time-of-day band (night 1 ₾, morning 1.5 ₾, day 2 ₾, peak 3 ₾, evening 1.5 ₾), and a regular spot always
+  costs between 1 ₾/h (base) and 4 ₾/h (busiest peak hour). For the current hour
   it is blended with live occupancy (real-time supply). Category: VIP ×2, EV ×1.2, accessible ×0.5.
 - **Code:** [ai/ml.py:36](ai/ml.py:36) (`KNNRegressor`), [pricing.py:20](pricing.py:20) (`demand_multiplier`).
 - **Demo:** Book → price bars (height = price, colour strength = forecast demand). Dashboard → *Forecast vs live*.
