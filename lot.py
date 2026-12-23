@@ -4,12 +4,15 @@ Grid: '.' driving aisle, 'S' parking stall, 's' second half of the wide stall ab
 'E' entrance (also the exit), '#' no access.
 Columns: left stalls | two-lane aisle | right stalls / entrance bay. One row = one stall width.
 Stalls: top-left 15, top-right 9, bottom-left 9, bottom-right 9 = 42. Wide stalls (two rows) are for
-sideways parking; the accessible ones by the entrance are wide too.
+sideways parking: three each in B, C and D; the accessible ones by the entrance are wide too.
 """
 
 LAYOUT = (
-    *["S..S"] * 9,   # top: left and right stalls
-    *["S..#"] * 6,   # top: left stalls only (right side is the notch)
+    # top: 15 left, 9 right with B3, B6, B9 wide
+    "S..S", "S..S", "S..S", "S..s",
+    "S..S", "S..S", "S..S", "S..s",
+    "S..S", "S..S", "S..S", "S..s",
+    *["S..#"] * 3,   # top: left stalls only (right side is the notch)
     "#..#",
     "#..E",          # entrance bay on the right
     "#..#",

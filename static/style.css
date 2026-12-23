@@ -189,11 +189,11 @@ button.spot.free:hover { background: hsl(var(--h) 80% 70% / .2); }
 .sw.pick { background: var(--highlight); }
 
 /* quote / booking confirmation */
+.sim { display: inline-block; padding: 4px 10px; border-radius: 8px; background: var(--surface-2); color: var(--muted); font-weight: 600; }
 .price { font-size: 2rem; font-weight: 800; color: var(--strong); }
 .terms { list-style: none; padding: 0; margin: 14px 0; display: grid; gap: 8px; }
 .terms li { padding: 10px 12px; border-radius: 10px; background: var(--surface-2); }
 .terms li.warn { background: var(--danger-soft); color: var(--danger); font-weight: 600; }
-.sim { display: inline-block; padding: 4px 10px; border-radius: 8px; background: var(--surface-2); color: var(--muted); font-weight: 600; }
 .badge { display: inline-block; padding: 2px 10px; border-radius: 999px; font-weight: 700; font-size: .9rem; background: var(--surface-2); color: var(--strong); white-space: nowrap; }
 .badge.booked, .badge.active { background: var(--primary-soft); }
 .badge.no_show, .badge.late { background: var(--danger-soft); color: var(--danger); }

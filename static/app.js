@@ -188,7 +188,7 @@ function renderBookMap() {
 function pickSpot(s) {
   if (s.category === "special") return; // kept for invited guests
   if (!S.allowed.includes(s.category)) return note(t("pick.blocked", { cat: t("cat." + s.category) }));
-  S.pick = s.id;
+  S.pick = S.pick === s.id ? null : s.id; // a second click unselects
   S.path = [];
   renderBookMap();
   quote();
@@ -256,13 +256,13 @@ $("#nearBtn").onclick = async () => {
 
 async function quote() {
   const card = $("#quoteCard");
+  card.hidden = !S.pick;
   if (!S.pick) return;
-  card.hidden = false;
   const p = profileBody();
   try {
     const q = await api("/api/reservations", { method: "POST", body: { ...p, ...bookValues(), spot: S.pick, dry_run: true } });
     card.innerHTML = `
-      <div class="row-between"><h2>${esc(t("quote.title"))}</h2><span class="sim">${esc(t("quote.sim"))}</span></div>
+      <h2>${esc(t("quote.title"))}</h2>
       <p class="big">${esc(t("quote.spot", { spot: q.spot, cat: t("cat." + q.category) }))}</p>
       <p>${esc(t("quote.time", { date: fmtDate(q.start_at), start: hm(q.start_at), end: hm(q.end_at) }))}</p>
       <div class="price">${money(q.price)} ₾</div>
@@ -294,7 +294,7 @@ function loadPay() {
   if (S.payDone) return void (card.innerHTML = doneHtml(S.payDone));
   if (!q) return location.replace("#/");
   card.innerHTML = `
-    <div class="row-between"><p class="big">${esc(t("quote.spot", { spot: q.spot, cat: t("cat." + q.category) }))}</p><span class="sim">${esc(t("quote.sim"))}</span></div>
+    <p class="big">${esc(t("quote.spot", { spot: q.spot, cat: t("cat." + q.category) }))}</p>
     <p>${esc(t("quote.time", { date: fmtDate(q.start_at), start: hm(q.start_at), end: hm(q.end_at) }))}</p>
     <div class="price">${money(q.price)} ₾</div>
     <fieldset class="methods">
@@ -480,7 +480,7 @@ gf.addEventListener("submit", async e => {
           ${r.refund > 0 ? `<p class="big">${esc(t("gate.refund", { min: r.unused_min, refund: money(r.refund) }))}</p>` : ""}`
           : r.ticket ? `<p>${esc(t("gate.ticket"))}: <span class="token">${esc(r.ticket)}</span></p>` : ""}
         <p class="price">${esc(t("gate.fee", { fee: money(r.fee) }))}</p>
-        ${r.fee > 0 ? `<div class="btn-row"><button class="btn" id="gatePay">${esc(t("quote.pay", { price: money(r.fee) }))}</button><span class="sim">${esc(t("quote.sim"))}</span></div>` : ""}`);
+        ${r.fee > 0 ? `<div class="btn-row"><button class="btn" id="gatePay">${esc(t("quote.pay", { price: money(r.fee) }))}</button></div>` : ""}`);
       const payBtn = $("#gatePay");
       if (payBtn) payBtn.onclick = () => { payBtn.replaceWith(Object.assign(document.createElement("p"), { className: "big", textContent: t("gate.paid") })); };
     }
