@@ -61,7 +61,7 @@ python3 -m unittest tests -v
 ## Where things are
 
 - `server.py` — HTTP server, database, booking/gate/dashboard logic
-- `lot.py` — lot layout traced from the 20 m × 50 m plan (42 stalls: 15 + 9 top, 9 + 9 bottom, some wide for sideways parking)
+- `lot.py` — lot layout traced from the 20 m × 50 m plan (45 stalls: 15 + 9 top, 12 + 9 bottom, wide ones for sideways parking by the entrance)
 - `pricing.py` — time-of-day bands × demand × spot category
 - `ai/` — the seven AI directions, one file each: see [AI_USAGE.md](AI_USAGE.md)
 - `static/` — the single-page front end (`index.html`, `style.css`, `i18n.js`, `app.js`)

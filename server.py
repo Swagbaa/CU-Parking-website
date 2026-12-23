@@ -94,6 +94,10 @@ def db():
         con.close()
 
 
+C_RENUMBER = [("C9", "C11"), ("C8", "C10"), ("C7", "C9"), ("C6", "C8"), ("C5", "C6"),
+              ("C4", "C5"), ("C3", "C4"), ("C2", "C3")]
+
+
 def init_db():
     with db() as con:
         con.executescript("""
@@ -111,8 +115,14 @@ def init_db():
             con.execute("ALTER TABLE sessions ADD COLUMN ticket TEXT")
         for s in con.execute("SELECT id FROM sessions WHERE exit_at IS NULL AND reservation_id IS NULL AND ticket IS NULL").fetchall():
             con.execute("UPDATE sessions SET ticket=? WHERE id=?", (new_ticket(con), s["id"]))  # cars from before tickets
-        for table in ("reservations", "sessions"):  # C10 was removed when the bottom half became 9 + 9
-            con.execute(f"UPDATE {table} SET spot='D9' WHERE spot='C10'")
+        version = con.execute("PRAGMA user_version").fetchone()[0]
+        for table in ("reservations", "sessions"):
+            if version < 1:  # C10 was removed when the bottom half became 9 + 9
+                con.execute(f"UPDATE {table} SET spot='D9' WHERE spot='C10'")
+            if version < 2:  # C's wide stalls became two each; renumber from the far end so ids never collide
+                for old, new in C_RENUMBER:
+                    con.execute(f"UPDATE {table} SET spot=? WHERE spot=?", (new, old))
+        con.execute("PRAGMA user_version = 2")
         if not con.execute("SELECT 1 FROM sessions LIMIT 1").fetchone():
             seed(con)
 
@@ -126,7 +136,7 @@ def seed(con):
                     (spot, iso(t - timedelta(minutes=rng.randint(20, 240))), new_ticket(con)))
     free = [s for s in regular if not con.execute("SELECT 1 FROM sessions WHERE spot=?", (s,)).fetchone()]
     plans = [(free[0], 40, 120), (free[1], -5, 90), (free[2], 180, 120), ("B8", 24 * 60 + 60, 180),
-             ("C5", -2 * 24 * 60, 120, "completed"), ("C6", -24 * 60, 60, "no_show")]
+             ("C6", -2 * 24 * 60, 120, "completed"), ("C8", -24 * 60, 60, "no_show")]
     for spot, start_in, dur, *status in plans:
         start = ceil15(t) + timedelta(minutes=start_in)
         st = status[0] if status else "booked"
@@ -348,7 +358,7 @@ def api_reserve(q, body, owner):
     start = parse_dt(body.get("start"))
     end = start + timedelta(minutes=duration)
     t = now()
-    if start < t - timedelta(minutes=1) or start > t + timedelta(days=14):
+    if start < t - timedelta(minutes=1) or start > t + timedelta(days=7):
         raise ApiError(400, "bad_start")
     cat = lot.SPOTS[spot]["category"]
     if cat not in knowledge.allowed_categories(profile):

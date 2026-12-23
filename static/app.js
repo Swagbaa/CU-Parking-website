@@ -347,6 +347,7 @@ async function loadBook() {
   if (!bf.date.value) {
     setStart(ceil15(S.lot.now));
     bf.date.min = S.lot.now.slice(0, 10);
+    bf.date.max = new Date(Date.parse(S.lot.now.slice(0, 10)) + 7 * 864e5).toISOString().slice(0, 10);
   }
   if (S.prefill) {
     setStart(S.prefill.start);

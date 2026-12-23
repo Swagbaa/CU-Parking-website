@@ -38,7 +38,7 @@ Dashboard demos (including the price and demand chart) need the staff sign-in (f
 - **Code:** [ai/knowledge.py:45](ai/knowledge.py:45) (`forward_chain`), [ai/knowledge.py:59](ai/knowledge.py:59) (`explain`).
   Booking is refused with `not_allowed` in [server.py:366](server.py:366).
 - **Demo:** Book → change *I am* / tick *Disability parking permit* → VIP/accessible stalls unlock on the map. No rule ever
-  concludes `may_park:special`, so the invited-guest stalls C2–C4 can't be booked or assigned to anyone. To show the proof
+  concludes `may_park:special`, so the invited-guest stalls C3–C5 can't be booked or assigned to anyone. To show the proof
   chain, open `http://localhost:8000/api/kb?role=vip&disabled=1`: the `proofs` field lists each rule that fired.
 
 ## 3. Uncertainty — probability of finding a spot without booking

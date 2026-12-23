@@ -26,9 +26,9 @@ class AITests(unittest.TestCase):
         self.assertEqual(spot_dist[lot.BY_CELL[found]], spot_dist[target])
         self.assertEqual(path[0], lot.ENTRANCE)
         self.assertEqual(path[-1], found)
-        self.assertEqual(len(lot.SPOTS), 42)
+        self.assertEqual(len(lot.SPOTS), 45)
         zones = {z: sum(sid.startswith(z) for sid in lot.SPOTS) for z in "ABCD"}
-        self.assertEqual(zones, {"A": 15, "B": 9, "C": 9, "D": 9})
+        self.assertEqual(zones, {"A": 15, "B": 9, "C": 12, "D": 9})
         self.assertTrue(set(lot.SPECIAL) <= set(lot.SPOTS))
         self.assertFalse(any(lot.LAYOUT[r][c] == "s" for r, c in dist))  # never drives into half a wide stall
 
@@ -163,15 +163,26 @@ class FlowTests(unittest.TestCase):
         self.assertEqual((out["fee"], out["unused_min"]), (0, 60))
         self.assertAlmostEqual(out["refund"], round(r["price"] * 0.5 * 0.5, 2), places=2)
 
+    def test_old_c_bookings_follow_their_stall(self):
+        with server.db() as con:  # a database from the 42-stall layout
+            con.execute("PRAGMA user_version = 1")
+            ids = [con.execute("INSERT INTO sessions(plate, spot, entry_at, exit_at, method) VALUES ('',?,'2026-01-01T08:00','2026-01-01T09:00','ticket')",
+                               (spot,)).lastrowid for spot in ("C2", "C5", "C9")]
+        server.init_db()
+        server.init_db()  # second start must not move them again
+        with server.db() as con:
+            spots = [con.execute("SELECT spot FROM sessions WHERE id=?", (i,)).fetchone()[0] for i in ids]
+        self.assertEqual(spots, ["C3", "C6", "C11"])
+
     def test_invited_guest_spots_never_sold(self):
-        start = server.iso(server.ceil15(server.now()) + timedelta(days=8))
-        for spot in ("C2", "C3", "C4"):
+        start = server.iso(server.ceil15(server.now()) + timedelta(days=5))
+        for spot in ("C3", "C4", "C5"):
             with self.assertRaises(server.ApiError) as e:
                 server.api_reserve({}, {"plate": "GG-777-GG", "role": "vip", "disabled": True, "spot": spot,
                                         "start": start, "duration": 60}, "u7")
             self.assertEqual(e.exception.code, "not_allowed")
         with server.db() as con:
-            self.assertEqual(server.spot_states(con)["C2"]["status"], "reserved")
+            self.assertEqual(server.spot_states(con)["C3"]["status"], "reserved")
         self.assertEqual(lot.SPOTS["A15"]["category"], "disabled")
         self.assertFalse(any(s["category"] == "ev" for s in lot.SPOTS.values()))
 
