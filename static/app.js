@@ -122,11 +122,13 @@ function renderMap(el, data, { onPick, allowed, pick, path = [] } = {}) {
   data.layout.forEach((row, r) => [...row].forEach((ch, c) => {
     const key = `${r},${c}`;
     let node;
+    if (ch === "s") return; // covered by the wide stall above
     if (ch === "S") {
       const s = byCell[key];
       node = document.createElement(onPick ? "button" : "div");
       const blocked = allowed && !allowed.includes(s.category);
-      node.className = `spot ${s.status} ${c === 0 ? "side-a" : "side-b"}${blocked ? " blocked" : ""}${pick === s.id ? " pick" : ""}`;
+      const wide = data.layout[r + 1]?.[c] === "s";
+      node.className = `spot ${s.status} ${c === 0 ? "side-a" : "side-b"}${wide ? " wide" : ""}${blocked ? " blocked" : ""}${pick === s.id ? " pick" : ""}`;
       node.innerHTML = `<span>${esc(s.id)}</span>${CAT_MARK[s.category] ? `<small>${CAT_MARK[s.category]}</small>` : ""}`
         + (s.status === "occupied" ? CAR_SVG : "");
       const label = `${s.id}, ${t("cat." + s.category)}, ${t("st." + s.status)}`;

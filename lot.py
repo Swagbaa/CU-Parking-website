@@ -1,8 +1,10 @@
 """Parking lot layout, traced from the 20 m × 50 m site plan.
 
-Grid: '.' driving aisle, 'S' parking stall, 'E' entrance (also the exit), '#' no access.
+Grid: '.' driving aisle, 'S' parking stall, 's' second half of the wide stall above it,
+'E' entrance (also the exit), '#' no access.
 Columns: left stalls | two-lane aisle | right stalls / entrance bay. One row = one stall width.
-Stalls: top-left 15, top-right 9, bottom-left 10, bottom-right 5 = 39.
+Stalls: top-left 15, top-right 9, bottom-left 9, bottom-right 9 = 42. Wide stalls (two rows) are for
+sideways parking; the accessible ones by the entrance are wide too.
 """
 
 LAYOUT = (
@@ -11,8 +13,14 @@ LAYOUT = (
     "#..#",
     "#..E",          # entrance bay on the right
     "#..#",
-    *["S..S"] * 5,   # bottom: left and right stalls, right ones next to the entrance
-    *["S..#"] * 5,   # bottom: left stalls only
+    # bottom: 9 left, 9 right, three wide stalls on each side
+    "S..S", "s..s",  # C1, D1 wide (accessible)
+    "S..S", "S..S",
+    "S..S", "S..s",  # D4 wide
+    "s..S",          # C5 wide
+    "S..S", "S..S",
+    "S..s",          # D7 wide
+    "S..S", "s..S",  # C9 wide
 )
 ENTRANCE = (16, 3)
 TOP_ROWS = 15  # rows above the entrance section belong to zones A/B

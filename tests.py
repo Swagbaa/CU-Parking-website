@@ -26,10 +26,11 @@ class AITests(unittest.TestCase):
         self.assertEqual(spot_dist[lot.BY_CELL[found]], spot_dist[target])
         self.assertEqual(path[0], lot.ENTRANCE)
         self.assertEqual(path[-1], found)
-        self.assertEqual(len(lot.SPOTS), 39)
+        self.assertEqual(len(lot.SPOTS), 42)
         zones = {z: sum(sid.startswith(z) for sid in lot.SPOTS) for z in "ABCD"}
-        self.assertEqual(zones, {"A": 15, "B": 9, "C": 10, "D": 5})
+        self.assertEqual(zones, {"A": 15, "B": 9, "C": 9, "D": 9})
         self.assertTrue(set(lot.SPECIAL) <= set(lot.SPOTS))
+        self.assertFalse(any(lot.LAYOUT[r][c] == "s" for r, c in dist))  # never drives into half a wide stall
 
     def test_knowledge_base(self):
         self.assertEqual(knowledge.allowed_categories({"role": "student"}), {"regular"})

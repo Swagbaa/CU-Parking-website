@@ -111,6 +111,8 @@ def init_db():
             con.execute("ALTER TABLE sessions ADD COLUMN ticket TEXT")
         for s in con.execute("SELECT id FROM sessions WHERE exit_at IS NULL AND reservation_id IS NULL AND ticket IS NULL").fetchall():
             con.execute("UPDATE sessions SET ticket=? WHERE id=?", (new_ticket(con), s["id"]))  # cars from before tickets
+        for table in ("reservations", "sessions"):  # C10 was removed when the bottom half became 9 + 9
+            con.execute(f"UPDATE {table} SET spot='D9' WHERE spot='C10'")
         if not con.execute("SELECT 1 FROM sessions LIMIT 1").fetchone():
             seed(con)
 

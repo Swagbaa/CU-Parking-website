@@ -25,7 +25,7 @@ def bfs(grid, start, is_goal=lambda cell: False):
             continue  # a parking spot is a dead end
         for dr, dc in DIRS:
             n = (r + dr, c + dc)
-            if 0 <= n[0] < rows and 0 <= n[1] < cols and n not in parent and grid[n[0]][n[1]] != "#":
+            if 0 <= n[0] < rows and 0 <= n[1] < cols and n not in parent and grid[n[0]][n[1]] in ".SE":
                 parent[n] = cell
                 dist[n] = dist[cell] + 1
                 queue.append(n)

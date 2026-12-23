@@ -158,6 +158,8 @@ button.spot.free:hover { background: hsl(var(--h) 80% 70% / .2); }
 .car-roof { fill: var(--car-roof); }
 .car-glass { fill: var(--glass); }
 .side-b .car { transform: scaleX(-1); }   /* nose towards the lane on both sides */
+.spot.wide { grid-row: span 2; }          /* sideways parking: twice as long along the lane */
+.spot.wide .car { transform: rotate(90deg); }
 
 /* wide screens: the lot lies on its side (50 m across), so it takes a strip instead of the whole page */
 @media (min-width: 960px) {
@@ -175,6 +177,8 @@ button.spot.free:hover { background: hsl(var(--h) 80% 70% / .2); }
   .car { margin: 6px 0; }
   .side-a .car { transform: rotate(90deg); }
   .side-b .car { transform: rotate(-90deg); }
+  .spot.wide { grid-row: auto; grid-column: span 2; }
+  .spot.wide .car { transform: none; margin: 0; }
 }
 
 .legend { display: flex; flex-wrap: wrap; gap: 14px; list-style: none; padding: 0; margin: 14px 0 0; }
