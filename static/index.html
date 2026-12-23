@@ -43,8 +43,8 @@
 <!-- BOOK -->
 <section data-view="book">
   <h1 data-i18n="book.title">Find and book a spot</h1>
-  <div class="grid-2">
-    <div class="card">
+  <div class="grid-2 with-map">
+    <div class="card map-card">
       <div class="row-between">
         <h2 data-i18n="map.title">Live lot map</h2>
         <span class="muted" id="bookCounts"></span>
@@ -53,7 +53,7 @@
       <ul class="legend">
         <li><i class="sw free"></i><span data-i18n="st.free">Free</span></li>
         <li><i class="sw reserved"></i><span data-i18n="st.reserved">Reserved</span></li>
-        <li><i class="sw occupied"></i><span data-i18n="st.occupied">Occupied</span></li>
+        <li><i class="sw occupied"><svg class="car" viewBox="0 0 40 22" aria-hidden="true"><rect class="car-body" x="1" y="1" width="38" height="20" rx="6"/><rect class="car-glass" x="25" y="3.5" width="6" height="15" rx="2"/><rect class="car-roof" x="13" y="4" width="11" height="14" rx="2"/><rect class="car-glass" x="7" y="4.5" width="5" height="13" rx="1.5"/></svg></i><span data-i18n="st.occupied">Occupied</span></li>
         <li><i class="sw pick"></i><span data-i18n="st.selected">Your pick</span></li>
       </ul>
     </div>
@@ -150,8 +150,8 @@
   </div>
   <p class="sim" id="clockNote" hidden data-i18n="dash.clockNote">Simulation: the demo clock moves time forward for the whole system to show reminders, grace periods and no-shows.</p>
   <div class="kpis" id="kpis"></div>
-  <div class="grid-2">
-    <div class="card"><h2 data-i18n="map.title">Live lot map</h2><div class="map" id="dashMap"></div></div>
+  <div class="grid-2 with-map">
+    <div class="card map-card"><h2 data-i18n="map.title">Live lot map</h2><div class="map" id="dashMap"></div></div>
     <div class="stack">
       <div class="card"><h2 data-i18n="dash.upcoming">Upcoming bookings</h2><div id="upcoming"></div></div>
       <div class="card"><h2 data-i18n="dash.arrivals">Arrivals vs booked time</h2><div id="arrivals"></div></div>

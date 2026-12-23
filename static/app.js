@@ -114,6 +114,7 @@ $("#menuBtn").onclick = () => {
 
 // ---------- map ----------
 const CAT_MARK = { vip: "VIP", disabled: "♿", special: "★" };
+const CAR_SVG = '<svg class="car" viewBox="0 0 40 22" aria-hidden="true"><rect class="car-body" x="1" y="1" width="38" height="20" rx="6"/><rect class="car-glass" x="25" y="3.5" width="6" height="15" rx="2"/><rect class="car-roof" x="13" y="4" width="11" height="14" rx="2"/><rect class="car-glass" x="7" y="4.5" width="5" height="13" rx="1.5"/></svg>'; // top view, nose to the right
 function renderMap(el, data, { onPick, allowed, pick, path = [] } = {}) {
   const byCell = Object.fromEntries(data.spots.map(s => [`${s.row},${s.col}`, s]));
   const onPath = new Set(path.map(([r, c]) => `${r},${c}`));
@@ -125,8 +126,9 @@ function renderMap(el, data, { onPick, allowed, pick, path = [] } = {}) {
       const s = byCell[key];
       node = document.createElement(onPick ? "button" : "div");
       const blocked = allowed && !allowed.includes(s.category);
-      node.className = `spot ${s.status}${blocked ? " blocked" : ""}${pick === s.id ? " pick" : ""}`;
-      node.innerHTML = `${esc(s.id)}${CAT_MARK[s.category] ? `<small>${CAT_MARK[s.category]}</small>` : ""}`;
+      node.className = `spot ${s.status} ${c === 0 ? "side-a" : "side-b"}${blocked ? " blocked" : ""}${pick === s.id ? " pick" : ""}`;
+      node.innerHTML = `<span>${esc(s.id)}</span>${CAT_MARK[s.category] ? `<small>${CAT_MARK[s.category]}</small>` : ""}`
+        + (s.status === "occupied" ? CAR_SVG : "");
       const label = `${s.id}, ${t("cat." + s.category)}, ${t("st." + s.status)}`;
       node.title = label;
       if (onPick) {
@@ -139,8 +141,8 @@ function renderMap(el, data, { onPick, allowed, pick, path = [] } = {}) {
       }
     } else {
       node = document.createElement("div");
-      node.className = ch === "E" ? "cell entrance" : ch === "." ? `cell road${onPath.has(key) ? " path" : ""}` : "cell wall";
-      if (ch === "E") { node.textContent = "←"; node.title = t("map.entrance"); node.setAttribute("aria-label", t("map.entrance")); }
+      node.className = ch === "E" ? "cell entrance" : ch === "." ? `cell road${c === 1 ? " lane-a" : ""}${onPath.has(key) ? " path" : ""}` : "cell wall";
+      if (ch === "E") { node.innerHTML = "<span>←</span>"; node.title = t("map.entrance"); node.setAttribute("aria-label", t("map.entrance")); }
     }
     el.append(node);
   }));
