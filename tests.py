@@ -214,6 +214,39 @@ class FlowTests(unittest.TestCase):
 
 
 
+class SimulationTests(unittest.TestCase):
+    """Demo mode keeps the lot busy on its own; it must never break the lot's own rules."""
+
+    def setUp(self):
+        self.saved = server.DB_PATH, server.DEMO, server.CLOCK["offset"]
+        server.DB_PATH, server.DEMO, server.CLOCK["offset"] = os.path.join(tempfile.mkdtemp(), "sim.db"), True, 0
+        server.init_db()
+
+    def tearDown(self):
+        server.DB_PATH, server.DEMO, server.CLOCK["offset"] = self.saved
+
+    def test_a_simulated_day_looks_like_a_day(self):
+        with server.db() as con:
+            server.housekeeping(con)  # first visit: the last 18 hours are filled in
+        server.CLOCK["offset"] = 26 * 60  # a day later
+        with server.db() as con:
+            server.housekeeping(con)
+            before = con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0]
+            server.housekeeping(con)  # nothing new without time passing
+            self.assertEqual(con.execute("SELECT COUNT(*) FROM sessions").fetchone()[0], before)
+            open_spots = [r[0] for r in con.execute("SELECT spot FROM sessions WHERE exit_at IS NULL")]
+            self.assertEqual(len(open_spots), len(set(open_spots)))  # one car per stall
+            self.assertFalse([s for s in open_spots if lot.SPOTS[s]["category"] == "special"])
+            self.assertFalse(con.execute("SELECT 1 FROM sessions WHERE exit_at < entry_at").fetchone())
+            st = dict(con.execute("SELECT status, COUNT(*) FROM reservations GROUP BY status").fetchall())
+        self.assertGreater(st.get("completed", 0), 3)
+        self.assertGreater(st.get("no_show", 0), 0)
+        d = server.api_dashboard({}, {}, None)
+        self.assertGreater(d["revenue_today"], 0)
+        self.assertTrue(d["upcoming"] and d["arrivals"] and d["movements"])
+        self.assertTrue(0 < d["counts"]["occupied"] < len(lot.SPOTS))
+
+
 class StaffLoginTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

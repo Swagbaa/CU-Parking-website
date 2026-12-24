@@ -101,9 +101,9 @@ Dashboard demos (including the price and demand chart) need the staff sign-in (f
 
 ## Real vs simulated
 
-| Works for real | Simulated (clearly labelled in the UI) |
+| Works for real | Simulated |
 |---|---|
 | Booking, conflicts, cancellation and refunds, grace period and no-show half refund | Payment: the TBC / Bank of Georgia / Google Pay · Apple Pay choice waits 1.5 s and records the booking as paid; no bank is contacted |
 | Entry/exit log by booking QR/code or ticket, early/late vs booked time, early-leave refund, extra time at the normal price | Reminder 1 h before: shown in the browser (banner + browser notification), no SMS/email |
-| Walk-in tickets (number + QR shown on screen; a real gate would print them) | Demo clock (only with `--demo`) moves time forward for the whole system |
+| Walk-in tickets (number + QR shown on screen; a real gate would print them) | Demo mode only: the demo clock moves time forward, and simulated drivers park, book and leave |
 | QR code check-in (QR holds the booking code) | ML and NN training data are synthetic |

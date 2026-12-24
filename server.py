@@ -110,9 +110,12 @@ def init_db():
         CREATE TABLE IF NOT EXISTS sessions(
             id INTEGER PRIMARY KEY, plate TEXT NOT NULL, spot TEXT NOT NULL, reservation_id INTEGER,
             entry_at TEXT NOT NULL, exit_at TEXT, fee REAL DEFAULT 0, method TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
         """)
         if "ticket" not in {c["name"] for c in con.execute("PRAGMA table_info(sessions)")}:  # older databases
             con.execute("ALTER TABLE sessions ADD COLUMN ticket TEXT")
+        if "sim" not in {c["name"] for c in con.execute("PRAGMA table_info(sessions)")}:
+            con.execute("ALTER TABLE sessions ADD COLUMN sim INTEGER DEFAULT 0")  # 1 = simulated demo traffic
         for s in con.execute("SELECT id FROM sessions WHERE exit_at IS NULL AND reservation_id IS NULL AND ticket IS NULL").fetchall():
             con.execute("UPDATE sessions SET ticket=? WHERE id=?", (new_ticket(con), s["id"]))  # cars from before tickets
         version = con.execute("PRAGMA user_version").fetchone()[0]
@@ -123,8 +126,8 @@ def init_db():
                 for old, new in C_RENUMBER:
                     con.execute(f"UPDATE {table} SET spot=? WHERE spot=?", (new, old))
         con.execute("PRAGMA user_version = 2")
-        if not con.execute("SELECT 1 FROM sessions LIMIT 1").fetchone():
-            seed(con)
+        if not DEMO and not con.execute("SELECT 1 FROM sessions LIMIT 1").fetchone():
+            seed(con)  # in demo mode the simulator fills the lot instead
 
 
 def seed(con):
@@ -132,19 +135,19 @@ def seed(con):
     rng, t = random.Random(11), now()
     regular = [s for s, v in lot.SPOTS.items() if v["category"] == "regular"]
     for spot in rng.sample(regular, 16):  # about half the lot taken
-        con.execute("INSERT INTO sessions(plate, spot, entry_at, method, ticket) VALUES ('',?,?,'ticket',?)",
+        con.execute("INSERT INTO sessions(plate, spot, entry_at, method, ticket, sim) VALUES ('',?,?,'ticket',?,1)",
                     (spot, iso(t - timedelta(minutes=rng.randint(20, 240))), new_ticket(con)))
     free = [s for s in regular if not con.execute("SELECT 1 FROM sessions WHERE spot=?", (s,)).fetchone()]
     plans = [(free[0], 40, 120), (free[1], -5, 90), (free[2], 180, 120), ("B8", 24 * 60 + 60, 180),
              ("C6", -2 * 24 * 60, 120, "completed"), ("C8", -24 * 60, 60, "no_show")]
-    for spot, start_in, dur, *status in plans:
+    for i, (spot, start_in, dur, *status) in enumerate(plans):
         start = ceil15(t) + timedelta(minutes=start_in)
         st = status[0] if status else "booked"
         cat = lot.SPOTS[spot]["category"]
         price = pricing.price_for_interval(start, start + timedelta(minutes=dur), cat)
         con.execute("""INSERT INTO reservations(token, owner, plate, role, ev, disabled, spot, start_at, end_at, price,
                        status, created_at, refund) VALUES (?,?,?,?,0,0,?,?,?,?,?,?,?)""",
-                    (secrets.token_hex(3).upper(), "seed", "", "vip" if cat == "vip" else "student", spot,
+                    (secrets.token_hex(3).upper(), f"sim-{10 + i}", "", "vip" if cat == "vip" else "student", spot,
                      iso(start), iso(start + timedelta(minutes=dur)),
                      price, st, iso(start - timedelta(hours=rng.randint(2, 72))),
                      round(price * POLICY["no_show_refund"], 2) if st == "no_show" else 0))
@@ -152,14 +155,16 @@ def seed(con):
 
 def housekeeping(con):
     """Bookings whose grace period has passed become no-shows: half the price is refunded, half is kept."""
+    if DEMO:
+        simulate(con)
     cutoff = iso(now() - timedelta(minutes=POLICY["grace_min"]))
     con.execute("UPDATE reservations SET status='no_show', refund=ROUND(price * ?, 2) "
                 "WHERE status='booked' AND start_at < ?",
                 (POLICY["no_show_refund"], cutoff))
 
 
-def spot_states(con):
-    t = now()
+def spot_states(con, t=None):
+    t = t or now()
     states = {sid: {"status": "reserved" if s["category"] == "special" else "free"} for sid, s in lot.SPOTS.items()}
     hold = iso(t + timedelta(minutes=POLICY["hold_before_min"]))
     for r in con.execute("SELECT id, spot, start_at FROM reservations WHERE status='booked' AND start_at <= ?", (hold,)):
@@ -434,11 +439,7 @@ def api_entry(q, body, owner):
                     raise ApiError(409, "lot_full")
             else:
                 path = search.bfs(lot.LAYOUT, lot.ENTRANCE, lambda c: c == lot.cell(spot))[1]
-            diff = round((t - parse_dt(r["start_at"])).total_seconds() / 60)
-            con.execute("UPDATE reservations SET status='active', arrival_at=?, arrival_diff=?, spot=? WHERE id=?",
-                        (iso(t), diff, spot, r["id"]))
-            con.execute("INSERT INTO sessions(plate, spot, reservation_id, entry_at, method) VALUES ('',?,?,?,?)",
-                        (spot, r["id"], iso(t), method))
+            diff = check_in(con, r, spot, t, method)
             verdict = "early" if diff < -5 else "late" if diff > 5 else "on_time"
             return {"kind": "reservation", "spot": spot, "path": path, "moved": moved,
                     "reserved_start": r["start_at"], "arrival": iso(t), "diff_min": diff, "verdict": verdict}
@@ -450,6 +451,16 @@ def api_entry(q, body, owner):
                     (spot, iso(t), ticket))
         return {"kind": "walk_in", "spot": spot, "path": path, "arrival": iso(t), "ticket": ticket,
                 "rate_now": pricing.hourly_rate(t, "regular", live(con))}
+
+
+def check_in(con, r, spot, t, method):
+    """Booked car enters: record arrival against the booked start. Returns minutes late (negative = early)."""
+    diff = round((t - parse_dt(r["start_at"])).total_seconds() / 60)
+    con.execute("UPDATE reservations SET status='active', arrival_at=?, arrival_diff=?, spot=? WHERE id=?",
+                (iso(t), diff, spot, r["id"]))
+    con.execute("INSERT INTO sessions(plate, spot, reservation_id, entry_at, method, sim) VALUES ('',?,?,?,?,?)",
+                (spot, r["id"], iso(t), method, int(r["owner"].startswith("sim-"))))
+    return diff
 
 
 def new_ticket(con):
@@ -473,30 +484,170 @@ def api_exit(q, body, owner):
                             (find_booking(con, token)["id"],)).fetchone()
         if not s:
             raise ApiError(404, "not_inside")
-        t, entry, lv = now(), parse_dt(s["entry_at"]), live(con)
-        cat = lot.SPOTS[s["spot"]]["category"]
-        early = overstay = refund = 0.0
-        unused_min = 0
-        if s["reservation_id"]:
-            r = con.execute("SELECT * FROM reservations WHERE id=?", (s["reservation_id"],)).fetchone()
-            start, end = parse_dt(r["start_at"]), parse_dt(r["end_at"])
-            # time outside the booking is charged at the normal hourly price, no fine
-            early = pricing.price_for_interval(entry, min(t, start), cat, lv) if entry < start else 0.0
-            overstay = pricing.price_for_interval(max(end, entry), t, cat, lv) if t > end else 0.0
-            fee = round(early + overstay, 2)
-            if t < end:  # left early: part of the unused booked time comes back
-                unused = end - max(t, start)
-                unused_min = round(unused.total_seconds() / 60)
-                refund = round(r["price"] * POLICY["early_leave_refund"] * unused / (end - start), 2)
-            con.execute("UPDATE reservations SET status='completed', refund=? WHERE id=?", (refund, r["id"]))
-        else:
-            fee = pricing.price_for_interval(entry, t, cat, lv)
-        con.execute("UPDATE sessions SET exit_at=?, fee=? WHERE id=?", (iso(t), fee, s["id"]))
-        return {"spot": s["spot"], "entry": s["entry_at"], "exit": iso(t),
-                "minutes": round((t - entry).total_seconds() / 60), "fee": fee, "prepaid": bool(s["reservation_id"]),
-                "early_fee": round(early, 2), "overstay_fee": round(overstay, 2),
-                "refund": refund, "unused_min": unused_min, "ticket": s["ticket"]}
+        return close_session(con, s, now(), live(con))
 
+
+def close_session(con, s, t, lv=None):
+    """Car leaves at t: fee for time outside the booking (or the whole stay on a ticket), refund for unused time."""
+    entry = parse_dt(s["entry_at"])
+    cat = lot.SPOTS[s["spot"]]["category"]
+    early = overstay = refund = 0.0
+    unused_min = 0
+    if s["reservation_id"]:
+        r = con.execute("SELECT * FROM reservations WHERE id=?", (s["reservation_id"],)).fetchone()
+        start, end = parse_dt(r["start_at"]), parse_dt(r["end_at"])
+        # time outside the booking is charged at the normal hourly price, no fine
+        early = pricing.price_for_interval(entry, min(t, start), cat, lv) if entry < start else 0.0
+        overstay = pricing.price_for_interval(max(end, entry), t, cat, lv) if t > end else 0.0
+        fee = round(early + overstay, 2)
+        if t < end:  # left early: part of the unused booked time comes back
+            unused = end - max(t, start)
+            unused_min = round(unused.total_seconds() / 60)
+            refund = round(r["price"] * POLICY["early_leave_refund"] * unused / (end - start), 2)
+        con.execute("UPDATE reservations SET status='completed', refund=? WHERE id=?", (refund, r["id"]))
+    else:
+        fee = pricing.price_for_interval(entry, t, cat, lv)
+    con.execute("UPDATE sessions SET exit_at=?, fee=? WHERE id=?", (iso(t), fee, s["id"]))
+    return {"spot": s["spot"], "entry": s["entry_at"], "exit": iso(t),
+            "minutes": round((t - entry).total_seconds() / 60), "fee": fee, "prepaid": bool(s["reservation_id"]),
+            "early_fee": round(early, 2), "overstay_fee": round(overstay, 2),
+            "refund": refund, "unused_min": unused_min, "ticket": s["ticket"]}
+
+
+
+# ---------- demo mode: simulated traffic ----------
+
+SIM_STEP = timedelta(minutes=15)
+SIM_DRIVERS = 40      # simulated regulars who book ahead; the first 6 often don't show up, the first 3 are VIP
+SIM_BACKFILL_H = 18   # on first start in demo mode, the lot already has the day behind it
+SIM_KEEP_FREE = 6     # walk-ins leave a few regular stalls, so a live demo booking always finds one
+
+
+def simulate(con, until=None):
+    """Demo mode: keep a believable lot going between visits. Walk-ins come and go following the demand
+    forecast, regulars book ahead, arrive a little early or late, leave early or overstay, and some never
+    come. Only simulated rows are touched; real bookings and tickets are left alone."""
+    until = until or now()
+    row = con.execute("SELECT value FROM meta WHERE key='sim_until'").fetchone()
+    if not row:
+        start = ceil15(until - timedelta(hours=SIM_BACKFILL_H))
+        # cars left from first-start demo data long ago would otherwise stay parked for days: they left that day
+        old = random.Random(3)
+        for c in con.execute("SELECT * FROM sessions WHERE exit_at IS NULL AND entry_at < ?",
+                             (iso(until - timedelta(hours=12)),)).fetchall():
+            close_session(con, c, parse_dt(c["entry_at"]) + timedelta(minutes=old.randint(60, 300)))
+        if con.execute("INSERT OR IGNORE INTO meta VALUES ('sim_until', ?)", (iso(start),)).rowcount:
+            sim_history(con, random.Random(7), start)
+        row = con.execute("SELECT value FROM meta WHERE key='sim_until'").fetchone()
+    last = max(parse_dt(row[0]), until - timedelta(hours=36))  # don't replay more than a day and a half
+    steps = int((until - last) / SIM_STEP)
+    if steps <= 0:  # also after the demo clock is reset: wait until real time catches up
+        return
+    if not con.execute("UPDATE meta SET value=? WHERE key='sim_until' AND value=?",
+                       (iso(last + steps * SIM_STEP), row[0])).rowcount:
+        return  # another request is simulating this stretch
+    rng = random.Random(row[0])
+    for i in range(1, steps + 1):
+        sim_step(con, rng, last + i * SIM_STEP)
+
+
+def sim_history(con, rng, before):
+    """Two weeks of past bookings, so each simulated regular has a record (the no-show risk uses it)."""
+    for _ in range(90):
+        driver = rng.randrange(SIM_DRIVERS)
+        day = (before - timedelta(days=rng.randint(1, 14))).replace(hour=0, minute=0, second=0, microsecond=0)
+        start = day.replace(hour=rng.randint(8, 19), minute=rng.choice((0, 15, 30, 45)))
+        end = start + timedelta(minutes=rng.choice((60, 90, 120, 180)))
+        spot = rng.choice([sid for sid, v in lot.SPOTS.items() if v["category"] == "regular"])
+        token, price = new_ticket(con), pricing.price_for_interval(start, end, "regular")
+        no_show, arrive, _ = sim_habits({"token": token, "owner": f"sim-{driver}"})
+        con.execute("""INSERT INTO reservations(token, owner, plate, role, ev, disabled, spot, start_at, end_at, price, status,
+                       created_at, refund, arrival_at, arrival_diff) VALUES (?,?,'','student',0,0,?,?,?,?,?,?,?,?,?)""",
+                    (token, f"sim-{driver}", spot, iso(start), iso(end), price, "no_show" if no_show else "completed",
+                     iso(start - timedelta(hours=rng.randint(2, 48))), round(price * POLICY["no_show_refund"], 2) if no_show else 0,
+                     None if no_show else iso(start + arrive), None if no_show else round(arrive.total_seconds() / 60)))
+
+
+def sim_habits(r):
+    """Fixed per booking: whether the driver comes, and how early/late they arrive and leave (minutes)."""
+    h = random.Random(r["token"])
+    flaky = int(r["owner"].split("-")[1]) < 6
+    no_show = h.random() < (0.45 if flaky else 0.06)
+    arrive = max(-25, min(POLICY["grace_min"] - 2, round(h.gauss(-4, 7))))
+    leave = max(-45, min(40, round(h.gauss(-5, 15))))
+    return no_show, timedelta(minutes=arrive), timedelta(minutes=leave)
+
+
+def sim_step(con, rng, t):
+    """One quarter hour ending at t."""
+    open_ = con.execute("SELECT s.*, r.token, r.owner, r.end_at FROM sessions s LEFT JOIN reservations r "
+                        "ON r.id = s.reservation_id WHERE s.exit_at IS NULL").fetchall()
+    target = ml.forecast(t.weekday(), t.hour)[0] * len(lot.SPOTS)
+    occupied = len(open_)
+    for s in open_:  # departures
+        if not s["sim"]:
+            continue
+        if s["reservation_id"]:
+            when = parse_dt(s["end_at"]) + sim_habits(s)[2]
+        elif t - parse_dt(s["entry_at"]) >= timedelta(minutes=30) and \
+                rng.random() < (0.02 if t.hour < 6 else 0.12 if occupied > target else 0.06):
+            when = t - timedelta(minutes=rng.randint(0, 14))
+        else:
+            continue
+        if when <= t:
+            close_session(con, s, max(when, parse_dt(s["entry_at"]) + timedelta(minutes=5)))
+            occupied -= 1
+    for r in con.execute("SELECT * FROM reservations WHERE status='booked' AND owner LIKE 'sim-%' AND start_at <= ?",
+                         (iso(t + timedelta(minutes=30)),)).fetchall():  # booked arrivals
+        no_show, arrive, _ = sim_habits(r)
+        when = parse_dt(r["start_at"]) + arrive
+        if no_show or when > t:
+            continue  # a no-show is marked by housekeeping once the grace period ends
+        states = spot_states(con, when)
+        spot = r["spot"] if states[r["spot"]]["status"] != "occupied" else \
+            nearest_free(states, knowledge.allowed_categories(dict(r)))[0]
+        if spot:
+            check_in(con, r, spot, when, rng.choice(("qr", "qr", "manual")))
+            occupied += 1
+    walk_ins = max(0, round((target - occupied) * 0.5 + rng.uniform(-0.6, 1.4)))
+    for _ in range(walk_ins if t.hour >= 6 or rng.random() < 0.2 else 0):  # walk-ins, hardly any at night
+        states = spot_states(con, t)
+        free = sorted((sid for sid, st in states.items() if st["status"] == "free" and lot.SPOTS[sid]["category"] == "regular"),
+                      key=DISTANCE.get)
+        if len(free) <= SIM_KEEP_FREE:
+            break
+        spot = free[int(rng.random() ** 2 * len(free))]  # most park near the entrance, some walk further
+        con.execute("INSERT INTO sessions(plate, spot, entry_at, method, ticket, sim) VALUES ('',?,?,'ticket',?,1)",
+                    (spot, iso(t - timedelta(minutes=rng.randint(0, 14))), new_ticket(con)))
+    if rng.random() < (0.45 if 8 <= t.hour < 22 else 0.08):  # someone books ahead
+        sim_book(con, rng, t)
+    if rng.random() < 0.012:  # someone cancels
+        r = con.execute("SELECT id, start_at, price FROM reservations WHERE status='booked' AND owner LIKE 'sim-%' "
+                        "AND start_at > ? ORDER BY RANDOM() LIMIT 1", (iso(t + timedelta(hours=1)),)).fetchone()
+        if r:
+            free_until = parse_dt(r["start_at"]) - timedelta(minutes=POLICY["free_cancel_min"])
+            refund = r["price"] if t < free_until else round(r["price"] * POLICY["late_cancel_refund"], 2)
+            con.execute("UPDATE reservations SET status='cancelled', refund=? WHERE id=?", (refund, r["id"]))
+
+
+def sim_book(con, rng, t):
+    driver = rng.randrange(SIM_DRIVERS)
+    role = "vip" if driver < 3 else rng.choice(("student", "student", "student", "staff"))
+    day = (t + timedelta(days=rng.choice((0, 0, 1, 1, 1, 2)))).replace(hour=0, minute=0, second=0, microsecond=0)
+    start = day.replace(hour=rng.choice((8, 9, 9, 10, 11, 12, 13, 14, 15, 16, 16, 17, 17, 18, 19)), minute=rng.choice((0, 15, 30, 45)))
+    if start < t + timedelta(minutes=45):
+        return
+    end = start + timedelta(minutes=rng.choice((60, 90, 120, 120, 180, 240)))
+    allowed = knowledge.allowed_categories({"role": role})
+    busy, states = busy_intervals(con), spot_states(con, t)
+    spots = [sid for sid, v in lot.SPOTS.items() if v["category"] in allowed and spot_free_for(con, sid, start, end, busy, states)]
+    if not spots:
+        return
+    spot = rng.choice(spots)
+    con.execute("""INSERT INTO reservations(token, owner, plate, role, ev, disabled, spot, start_at, end_at, price,
+                   status, created_at) VALUES (?,?,'',?,0,0,?,?,?,?,'booked',?)""",
+                (new_ticket(con), f"sim-{driver}", role, spot, iso(start), iso(end),
+                 pricing.price_for_interval(start, end, lot.SPOTS[spot]["category"]), iso(t - timedelta(minutes=rng.randint(0, 14)))))
 
 # ---------- API: dashboard, clock, chat ----------
 
@@ -516,7 +667,8 @@ def api_dashboard(q, body, owner):
                                        (end - start).total_seconds() / 3600)
             upcoming.append({**row_out(r, t), "no_show_risk": round(risk, 3)})
         movements = [dict(m) for m in con.execute("SELECT s.*, COALESCE(s.ticket, r.token) code FROM sessions s "
-                                                  "LEFT JOIN reservations r ON r.id = s.reservation_id ORDER BY s.id DESC LIMIT 15")]
+                                                  "LEFT JOIN reservations r ON r.id = s.reservation_id "
+                                                  "ORDER BY MAX(s.entry_at, COALESCE(s.exit_at, '')) DESC LIMIT 15")]
         res = con.execute("SELECT COALESCE(SUM(price - refund + penalty),0) v, SUM(status='no_show') ns, "
                           "SUM(status='cancelled') c FROM reservations WHERE substr(start_at,1,10)=?", (today,)).fetchone()
         fees = con.execute("SELECT COALESCE(SUM(fee),0) v FROM sessions WHERE substr(exit_at,1,10)=?", (today,)).fetchone()

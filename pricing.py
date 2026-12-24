@@ -11,7 +11,7 @@ BANDS = [  # (from hour, to hour, base GEL/h, name en, name ka)
     (20, 24, 1.50, "evening", "საღამოს"),
 ]
 MIN_RATE, MAX_RATE = 1.00, 4.00  # GEL/h for a regular spot: base price, and the most a busy peak hour costs
-CATEGORY_MULT = {"regular": 1.0, "disabled": 0.5, "vip": 2.0}  # VIP: 2–8 GEL/h
+CATEGORY_MULT = {"regular": 1.0, "disabled": 0.5, "vip": 2.0, "special": 0.0}  # VIP: 2–8 GEL/h; invited guests park free
 
 
 def band(hour):

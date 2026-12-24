@@ -31,8 +31,11 @@ STAFF_PASSWORD='choose-a-long-password' python3 server.py
 ### Demo mode
 
 For the presentation, start in demo mode. It adds a clock to the dashboard that moves time forward
-(+15 min, +1 h) so reminders, the grace period and no-shows can be shown live. It is off by default
-because on a live site it would expire real bookings.
+(+15 min, +1 h) so reminders, the grace period and no-shows can be shown live. Demo mode also keeps
+simulated traffic going: walk-ins follow the demand forecast, 40 simulated regulars book ahead, arrive
+a little early or late and sometimes don't show, so the dashboard always has a believable day behind it.
+Walk-ins leave at least 6 regular spots free for live demo bookings. Only simulated rows are touched.
+It is off by default because on a live site it would expire real bookings.
 
 ```bash
 python3 server.py --demo
@@ -45,7 +48,7 @@ The repo is ready for [Railway](https://railway.com): `railway.json` sets the st
 
 1. On railway.com: **New Project → Deploy from GitHub repo** → pick this repository.
 2. In the service: **Variables** → add `STAFF_PASSWORD` (the staff sign-in password).
-   Add `PARKING_DEMO=1` only if you want the demo clock on the live site.
+   Add `PARKING_DEMO=1` only if you want the demo clock and simulated traffic on the live site.
 3. Right-click the service → **Attach volume** → mount path `/data`. The database is stored there and
    survives redeploys (the app finds the volume by itself).
 4. **Settings → Networking → Generate Domain** to get the public `…up.railway.app` address.
